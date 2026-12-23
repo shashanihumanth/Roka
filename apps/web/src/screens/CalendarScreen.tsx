@@ -15,6 +15,8 @@ import { TopBar } from '../components/TopBar';
 import { Sidebar } from '../components/Sidebar';
 import { Toolbar, type RoutedView } from '../components/Toolbar';
 import { WeekView } from '../components/WeekView';
+import { MonthView } from '../components/MonthView';
+import { AgendaView } from '../components/AgendaView';
 import { EventDialog, type EventDialogInitial } from '../components/EventDialog';
 import { OccurrenceScopeDialog } from '../components/OccurrenceScopeDialog';
 import { SearchOverlay } from '../components/SearchOverlay';
@@ -30,9 +32,13 @@ import {
   type DeleteEventResult,
 } from '../lib/api';
 import {
+  formatDateRange,
   formatDayRange,
+  formatMonthTitle,
   formatWeekRange,
+  monthViewDays,
   parseDateParam,
+  parseMonthParam,
   todayIn,
   weekDaysFor,
 } from '../lib/dates';
@@ -99,28 +105,73 @@ interface DragScopeState {
 }
 
 function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
-  const { date } = useParams<{ date: string }>();
+  const { date, month } = useParams<{ date: string; month: string }>();
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const timeZone = settings.displayTimezone ?? 'UTC';
   const zonedNow = now.setZone(timeZone);
   const today = todayIn(timeZone, now);
-  const requestedDate = parseDateParam(date, timeZone);
-  const selectedDate = requestedDate ?? today;
   const onRoot = location.pathname === '/';
-  const view: RoutedView = onRoot
-    ? settings.defaultView === 'day'
+  const path = location.pathname;
+  const pathView: RoutedView | undefined =
+    path === '/day' || path.startsWith('/day/')
       ? 'day'
-      : 'week'
-    : location.pathname.startsWith('/day')
-      ? 'day'
-      : 'week';
-  const days = view === 'day' ? [selectedDate] : weekDaysFor(selectedDate, settings.weekStart);
-  const rangeLabel = view === 'day' ? formatDayRange(selectedDate) : formatWeekRange(days);
-  const lastDay = days[days.length - 1];
-  const rangeFrom = days[0]?.toISODate() ?? '';
-  const rangeTo = lastDay?.plus({ days: 1 }).toISODate() ?? '';
+      : path === '/week' || path.startsWith('/week/')
+        ? 'week'
+        : path === '/month' || path.startsWith('/month/')
+          ? 'month'
+          : path === '/agenda' || path.startsWith('/agenda/')
+            ? 'agenda'
+            : undefined;
+  const view: RoutedView = onRoot ? settings.defaultView : (pathView ?? settings.defaultView);
+  const requestedDate = view === 'month' ? undefined : parseDateParam(date, timeZone);
+  const requestedMonth = view === 'month' ? parseMonthParam(month, timeZone) : undefined;
+  const monthAnchor = view === 'month' ? (requestedMonth ?? today.startOf('month')) : today;
+  const selectedDate =
+    view === 'month'
+      ? today.hasSame(monthAnchor, 'month')
+        ? today
+        : monthAnchor
+      : (requestedDate ?? today);
+
+  const monthDays = view === 'month' ? monthViewDays(monthAnchor, settings.weekStart) : [];
+  const days =
+    view === 'day'
+      ? [selectedDate]
+      : view === 'week'
+        ? weekDaysFor(selectedDate, settings.weekStart)
+        : monthDays;
+
+  let rangeFrom = '';
+  let rangeTo = '';
+  if (view === 'month') {
+    const gridFirst = monthDays[0];
+    const gridLast = monthDays[monthDays.length - 1];
+    if (gridFirst !== undefined && gridLast !== undefined) {
+      rangeFrom = gridFirst.toISODate() ?? '';
+      rangeTo = gridLast.plus({ days: 1 }).toISODate() ?? '';
+    }
+  } else if (view === 'agenda') {
+    rangeFrom = selectedDate.toISODate() ?? '';
+    rangeTo = selectedDate.plus({ days: 30 }).toISODate() ?? '';
+  } else {
+    const firstDay = days[0];
+    const lastDay = days[days.length - 1];
+    if (firstDay !== undefined && lastDay !== undefined) {
+      rangeFrom = firstDay.toISODate() ?? '';
+      rangeTo = lastDay.plus({ days: 1 }).toISODate() ?? '';
+    }
+  }
+
+  const rangeLabel =
+    view === 'day'
+      ? formatDayRange(selectedDate)
+      : view === 'week'
+        ? formatWeekRange(days)
+        : view === 'month'
+          ? formatMonthTitle(monthAnchor)
+          : formatDateRange(selectedDate, selectedDate.plus({ days: 29 }));
 
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [search, setSearch] = useState<{ opener: HTMLElement } | null>(null);
@@ -137,15 +188,34 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
   });
 
   useEffect(() => {
-    if (requestedDate === undefined) {
-      const target = today.toISODate();
+    if (onRoot) {
+      const target = view === 'month' ? today.toFormat('yyyy-MM') : today.toISODate();
       if (target !== null) {
         void navigate(`/${view}/${target}`, { replace: true });
       }
+      return;
     }
-  }, [requestedDate, today, navigate, view]);
+    if (view === 'month') {
+      if (requestedMonth !== undefined) {
+        return;
+      }
+      void navigate(`/month/${today.toFormat('yyyy-MM')}`, { replace: true });
+      return;
+    }
+    if (requestedDate !== undefined) {
+      return;
+    }
+    const target = today.toISODate();
+    if (target !== null) {
+      void navigate(`/${view}/${target}`, { replace: true });
+    }
+  }, [onRoot, view, today, navigate, requestedMonth, requestedDate]);
 
   const goToDate = (day: DateTime) => {
+    if (view === 'month') {
+      void navigate(`/month/${day.toFormat('yyyy-MM')}`);
+      return;
+    }
     const isoDate = day.toISODate();
     if (isoDate !== null) {
       void navigate(`/${view}/${isoDate}`);
@@ -153,10 +223,34 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
   };
 
   const goToView = (nextView: RoutedView) => {
-    const isoDate = selectedDate.toISODate();
-    if (isoDate !== null && nextView !== view) {
-      void navigate(`/${nextView}/${isoDate}`);
+    if (nextView === view) {
+      return;
     }
+    const target =
+      nextView === 'month' ? selectedDate.toFormat('yyyy-MM') : selectedDate.toISODate();
+    if (target !== null) {
+      void navigate(`/${nextView}/${target}`);
+    }
+  };
+
+  const openDayView = (day: DateTime) => {
+    const isoDate = day.toISODate();
+    if (isoDate !== null) {
+      void navigate(`/day/${isoDate}`);
+    }
+  };
+
+  const stepDate = (direction: 1 | -1): DateTime => {
+    if (view === 'day') {
+      return selectedDate.plus({ days: direction });
+    }
+    if (view === 'week') {
+      return selectedDate.plus({ days: 7 * direction });
+    }
+    if (view === 'month') {
+      return monthAnchor.plus({ months: direction });
+    }
+    return selectedDate.plus({ days: 30 * direction });
   };
 
   const visibleCalendarIds = new Set(
@@ -436,28 +530,60 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
             rangeLabel={rangeLabel}
             view={view}
             onToday={() => goToDate(today)}
-            onPrevious={() => goToDate(selectedDate.minus({ days: view === 'day' ? 1 : 7 }))}
-            onNext={() => goToDate(selectedDate.plus({ days: view === 'day' ? 1 : 7 }))}
+            onPrevious={() => goToDate(stepDate(-1))}
+            onNext={() => goToDate(stepDate(1))}
             onSelectView={goToView}
           />
-          <WeekView
-            view={view}
-            days={days}
-            today={today}
-            now={zonedNow}
-            timeFormat={settings.timeFormat}
-            timeZone={timeZone}
-            calendars={calendars}
-            events={visibleEvents}
-            eventsError={eventsQuery.isError}
-            onRetryEvents={() => {
-              void eventsQuery.refetch();
-            }}
-            onCreateAt={openCreateAt}
-            onCreateRange={openCreateRange}
-            onChangeOccurrence={changeOccurrence}
-            onOpenEvent={openEvent}
-          />
+          {view === 'month' ? (
+            <MonthView
+              month={monthAnchor}
+              days={monthDays}
+              today={today}
+              timeFormat={settings.timeFormat}
+              timeZone={timeZone}
+              calendars={calendars}
+              events={visibleEvents}
+              eventsError={eventsQuery.isError}
+              onRetryEvents={() => {
+                void eventsQuery.refetch();
+              }}
+              onOpenEvent={openEvent}
+              onOpenDay={openDayView}
+            />
+          ) : view === 'agenda' ? (
+            <AgendaView
+              startDate={selectedDate}
+              today={today}
+              timeFormat={settings.timeFormat}
+              timeZone={timeZone}
+              calendars={calendars}
+              events={visibleEvents}
+              eventsError={eventsQuery.isError}
+              onRetryEvents={() => {
+                void eventsQuery.refetch();
+              }}
+              onOpenEvent={openEvent}
+            />
+          ) : (
+            <WeekView
+              view={view}
+              days={days}
+              today={today}
+              now={zonedNow}
+              timeFormat={settings.timeFormat}
+              timeZone={timeZone}
+              calendars={calendars}
+              events={visibleEvents}
+              eventsError={eventsQuery.isError}
+              onRetryEvents={() => {
+                void eventsQuery.refetch();
+              }}
+              onCreateAt={openCreateAt}
+              onCreateRange={openCreateRange}
+              onChangeOccurrence={changeOccurrence}
+              onOpenEvent={openEvent}
+            />
+          )}
         </main>
       </div>
       <EventDialog
