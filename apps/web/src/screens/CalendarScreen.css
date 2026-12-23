@@ -728,14 +728,16 @@
   font-weight: var(--font-weight-medium);
 }
 
-.week-column .event-block {
-  container-type: inline-size;
+.event-block--narrow {
+  padding-right: 3px;
+  padding-left: 4px;
 }
 
-@container (max-width: 64px) {
-  .event-block__time {
-    display: none;
-  }
+.event-block--narrow .event-block__time {
+  font-size: var(--font-size-2xs);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  white-space: normal;
 }
 
 .event-block[data-calendar-color='blue'],

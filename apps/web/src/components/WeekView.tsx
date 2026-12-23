@@ -790,6 +790,7 @@ export function WeekView({
                         className={[
                           'event-block',
                           duration <= 30 ? 'event-block--short' : '',
+                          segment.columns > 1 ? 'event-block--narrow' : '',
                           segment.continuesBefore ? 'event-block--continues-before' : '',
                           segment.continuesAfter ? 'event-block--continues-after' : '',
                         ]
