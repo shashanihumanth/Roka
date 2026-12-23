@@ -4,7 +4,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 ## CI
 
-`.github/workflows/ci.yml` runs the `docs`, `dco`, `checks`, `audit`, `dependency-review`, `docker`, and `e2e` jobs, and `.github/workflows/codeql.yml` runs `codeql`. The `dco` and `dependency-review` jobs only run on pull requests.
+`.github/workflows/ci.yml` runs the `docs`, `dco`, `checks`, `audit`, `dependency-review`, `docker`, and `e2e` jobs. The `dco` and `dependency-review` jobs only run on pull requests. CodeQL code scanning runs through GitHub's CodeQL default setup, so the repository has no CodeQL workflow; an advanced workflow and the default setup cannot both upload results.
 
 ## Conventions
 
