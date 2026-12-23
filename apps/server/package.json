@@ -20,10 +20,12 @@
     "@fastify/static": "^11.0.0",
     "@roka/core": "workspace:*",
     "better-sqlite3": "^13.2.0",
-    "fastify": "^5.12.10"
+    "fastify": "^5.12.10",
+    "luxon": "^3.7.2"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
+    "@types/luxon": "^3.7.6",
     "@types/node": "^24.19.5",
     "tsx": "^4.23.16",
     "vitest": "^5.1.2"

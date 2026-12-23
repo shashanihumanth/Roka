@@ -1,7 +1,11 @@
 import { Button, IconButton } from './ui/Button';
 import { PlusIcon, SearchIcon, SettingsIcon } from './Icon';
 
-export function TopBar() {
+interface TopBarProps {
+  onNewEvent: (opener: HTMLElement) => void;
+}
+
+export function TopBar({ onNewEvent }: TopBarProps) {
   return (
     <header className="topbar">
       <h1 className="brand">Roka</h1>
@@ -10,7 +14,11 @@ export function TopBar() {
         <span>Search events</span>
       </button>
       <div className="topbar__spacer" />
-      <Button variant="primary" className="new-event-button">
+      <Button
+        variant="primary"
+        className="new-event-button"
+        onClick={(event) => onNewEvent(event.currentTarget)}
+      >
         <PlusIcon width={14} height={14} />
         <span>New event</span>
       </Button>

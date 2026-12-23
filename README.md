@@ -6,9 +6,12 @@ A local, single-user web calendar that runs entirely on your own laptop.
 
 - `packages/core`: shared TypeScript domain and API types.
 - `apps/server`: Fastify API server with a SQLite database migrated at startup and automatic SQLite backups; in production it also serves the built web app.
-- `apps/web`: React and Vite calendar interface, with the calendar shell, the seeded Personal calendar, and an empty Week view in the chosen look.
+- `apps/web`: React and Vite calendar interface, with the calendar shell, the seeded Personal calendar, a Week view that renders timed and all-day events, and an event dialog in the chosen look.
 - `GET /api/settings` and `PATCH /api/settings`: the single settings row (display timezone, week start, clock format, and default view).
-- `GET /api/calendars`: calendars in display order.
+- `GET /api/calendars`: calendars in display order, with each calendar's stored-event count.
+- `GET /api/events?from=YYYY-MM-DD&to=YYYY-MM-DD`: standalone event occurrences overlapping the half-open local date range in the display timezone.
+- `GET /api/events/:id`, `POST /api/events`, `PATCH /api/events/:id`, and `DELETE /api/events/:id`: read, create, edit, and delete standalone timed and all-day events.
+- `POST /api/undo/:token`: restores a deleted event within five seconds. Undo tokens are single-use, live in server memory, and do not survive a restart.
 - `GET /api/health`: the health response used by the container health check.
 - A loopback-only Docker Compose setup that stores data in `./data`.
 
@@ -26,7 +29,7 @@ mkdir -p data
 docker compose up --build
 ```
 
-Open <http://localhost:3000> to use the calendar, and <http://localhost:3000/api/health> for the health response. The container publishes only `127.0.0.1:3000`, serves the interface and the API from one process, keeps its SQLite database at `data/roka.sqlite`, and runs as the non-root `node` user. If the container cannot write to `./data`, give the directory to user and group 1000, which is the `node` user in the image:
+Open <http://localhost:3000> to use the calendar, and <http://localhost:3000/api/health> for the health response. In the Week view, click an empty time slot to open an event dialog prefilled for one hour, or choose **New event**. Click an event to edit or delete it; deleting shows a five-second Undo toast. Timed events take the display timezone as their event timezone and store UTC instants; all-day events use an inclusive start date and an exclusive end date. The container publishes only `127.0.0.1:3000`, serves the interface and the API from one process, keeps its SQLite database at `data/roka.sqlite`, and runs as the non-root `node` user. If the container cannot write to `./data`, give the directory to user and group 1000, which is the `node` user in the image:
 
 ```sh
 sudo chown 1000:1000 data

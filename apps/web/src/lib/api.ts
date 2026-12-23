@@ -1,4 +1,10 @@
-import type { CalendarSummary, Settings, SettingsPatch } from '@roka/core';
+import type {
+  CalendarSummary,
+  EventOccurrence,
+  EventRecord,
+  Settings,
+  SettingsPatch,
+} from '@roka/core';
 import { resolveDisplayTimeZone } from './timezone';
 
 export class ApiError extends Error {
@@ -72,4 +78,62 @@ export async function loadSettings(): Promise<Settings> {
 export async function fetchCalendars(): Promise<CalendarSummary[]> {
   const response = await request('/api/calendars');
   return readJson<CalendarSummary[]>(response);
+}
+
+/** The fields the event dialog sends when creating or updating an event. */
+export type EventWriteInput = {
+  calendarId: string;
+  title: string;
+  description: string;
+  location: string;
+} & (
+  | { kind: 'timed'; startUtc: string; endUtc: string }
+  | { kind: 'all_day'; startDate: string; endDate: string }
+);
+
+export async function fetchEvents(from: string, to: string): Promise<EventOccurrence[]> {
+  const response = await request(
+    `/api/events?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+  );
+  return readJson<EventOccurrence[]>(response);
+}
+
+export async function fetchEvent(id: string): Promise<EventRecord> {
+  const response = await request(`/api/events/${encodeURIComponent(id)}`);
+  return readJson<EventRecord>(response);
+}
+
+export async function createEvent(input: EventWriteInput): Promise<EventRecord> {
+  const response = await request('/api/events', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return readJson<EventRecord>(response);
+}
+
+export async function updateEvent(id: string, input: EventWriteInput): Promise<EventRecord> {
+  const response = await request(`/api/events/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return readJson<EventRecord>(response);
+}
+
+export interface DeleteEventResult {
+  undoToken: string;
+  expiresAt: string;
+}
+
+export async function deleteEvent(id: string): Promise<DeleteEventResult> {
+  const response = await request(`/api/events/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  return readJson<DeleteEventResult>(response);
+}
+
+export async function undoDelete(token: string): Promise<EventRecord> {
+  const response = await request(`/api/undo/${encodeURIComponent(token)}`, { method: 'POST' });
+  return readJson<EventRecord>(response);
 }
