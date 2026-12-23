@@ -7,16 +7,19 @@ export interface ServerConfig {
   dataDir: string;
   migrationsDir: string;
   backupIntervalMs: number;
+  webDir: string;
 }
 
 const DEFAULT_HOST = '127.0.0.1';
 const DEFAULT_PORT = 3000;
 const DEFAULT_DATA_DIR = fileURLToPath(new URL('../../../data', import.meta.url));
+const DEFAULT_WEB_DIR = fileURLToPath(new URL('../../web/dist', import.meta.url));
 const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations', import.meta.url));
 const DEFAULT_BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const dataDir = env.ROKA_DATA_DIR?.trim();
+  const webDir = env.ROKA_WEB_DIR?.trim();
 
   return {
     host: env.ROKA_HOST?.trim() || DEFAULT_HOST,
@@ -24,6 +27,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     dataDir: dataDir ? resolve(dataDir) : DEFAULT_DATA_DIR,
     migrationsDir: MIGRATIONS_DIR,
     backupIntervalMs: parseBackupInterval(env.ROKA_BACKUP_INTERVAL_MS),
+    webDir: webDir ? resolve(webDir) : DEFAULT_WEB_DIR,
   };
 }
 

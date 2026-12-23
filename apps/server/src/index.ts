@@ -9,7 +9,7 @@ const backups = startBackupScheduler(db, {
   dataDir: config.dataDir,
   intervalMs: config.backupIntervalMs,
 });
-const app = buildApp(db, backups);
+const app = buildApp(db, { backups, webDir: config.webDir });
 
 let closing = false;
 

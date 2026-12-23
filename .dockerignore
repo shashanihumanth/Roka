@@ -7,4 +7,7 @@ data
 coverage
 docs
 .impeccable
+e2e
+test-results
+playwright-report
 *.log
