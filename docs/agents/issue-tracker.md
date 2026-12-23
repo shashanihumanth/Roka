@@ -4,7 +4,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 ## CI
 
-CI is to be added with the app scaffold, once the repository has its typecheck, lint, test and build commands.
+`.github/workflows/ci.yml` runs the `docs`, `dco`, `checks`, `audit`, `dependency-review`, `docker`, and `e2e` jobs. The `dco` and `dependency-review` jobs only run on pull requests. CodeQL code scanning runs through GitHub's CodeQL default setup, so the repository has no CodeQL workflow; an advanced workflow and the default setup cannot both upload results.
 
 ## Conventions
 

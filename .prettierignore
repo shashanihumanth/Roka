@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+data/
+.agents/
+docs/
+.impeccable/
+AGENTS.md
+GLOSSARY.md
+PRODUCT.md
+LICENSE
+pnpm-lock.yaml
+.markdownlint-cli2.jsonc

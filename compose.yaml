@@ -1,0 +1,13 @@
+services:
+  roka:
+    build:
+      context: .
+    image: roka:local
+    ports:
+      - '127.0.0.1:3000:3000'
+    volumes:
+      - ./data:/data
+    environment:
+      ROKA_DATA_DIR: /data
+      ROKA_BACKUP_INTERVAL_MS: ${ROKA_BACKUP_INTERVAL_MS:-86400000}
+    restart: unless-stopped

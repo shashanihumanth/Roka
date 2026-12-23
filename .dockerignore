@@ -1,0 +1,13 @@
+.git
+.agents
+node_modules
+**/node_modules
+**/dist
+data
+coverage
+docs
+.impeccable
+e2e
+test-results
+playwright-report
+*.log

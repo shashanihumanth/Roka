@@ -1,0 +1,477 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-23T09:00:06Z",
+  "title": "Design System: Roka",
+  "extensions": {
+    "colorMeta": {
+      "roka-blue": {
+        "role": "primary",
+        "displayName": "Roka Blue",
+        "canonical": "#2563eb",
+        "tonalRamp": [
+          "#061a46",
+          "#0b2e79",
+          "#1043b2",
+          "#1558ea",
+          "#4d80ef",
+          "#86a8f4",
+          "#bed0f9",
+          "#e8eefd"
+        ]
+      },
+      "roka-blue-hover": {
+        "role": "primary",
+        "displayName": "Deep Blue",
+        "canonical": "#1d4ed8",
+        "tonalRamp": [
+          "#091843",
+          "#102a75",
+          "#173eab",
+          "#1e51e1",
+          "#547be8",
+          "#8aa5ef",
+          "#c0cef7",
+          "#e9eefc"
+        ]
+      },
+      "roka-blue-active": {
+        "role": "primary",
+        "displayName": "Press Blue",
+        "canonical": "#1e40af",
+        "tonalRamp": [
+          "#0b1841",
+          "#132971",
+          "#1c3da5",
+          "#2550da",
+          "#5a7ae3",
+          "#8ea4ec",
+          "#c2cef5",
+          "#e9edfb"
+        ]
+      },
+      "roka-blue-soft": {
+        "role": "primary",
+        "displayName": "Blue Wash",
+        "canonical": "#e8f0fe",
+        "tonalRamp": [
+          "#031d49",
+          "#06327f",
+          "#0849ba",
+          "#0b60f4",
+          "#4586f7",
+          "#80acf9",
+          "#bbd2fc",
+          "#e7effe"
+        ]
+      },
+      "on-roka-blue": {
+        "role": "primary",
+        "displayName": "On Blue",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#262626",
+          "#424242",
+          "#616161",
+          "#808080",
+          "#9e9e9e",
+          "#bdbdbd",
+          "#dbdbdb",
+          "#f2f2f2"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#262626",
+          "#424242",
+          "#616161",
+          "#808080",
+          "#9e9e9e",
+          "#bdbdbd",
+          "#dbdbdb",
+          "#f2f2f2"
+        ]
+      },
+      "quiet-grey": {
+        "role": "neutral",
+        "displayName": "Quiet Grey",
+        "canonical": "#f9fafb",
+        "tonalRamp": [
+          "#1f262e",
+          "#354250",
+          "#4e6174",
+          "#667f99",
+          "#8b9eb1",
+          "#afbdca",
+          "#d4dbe2",
+          "#f0f2f5"
+        ]
+      },
+      "field-grey": {
+        "role": "neutral",
+        "displayName": "Field Grey",
+        "canonical": "#f3f4f6",
+        "tonalRamp": [
+          "#21242c",
+          "#393f4c",
+          "#535c6f",
+          "#6d7992",
+          "#9099ac",
+          "#b3bac6",
+          "#d6dae0",
+          "#f0f2f4"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#111827",
+        "tonalRamp": [
+          "#172135",
+          "#28395c",
+          "#3b5387",
+          "#4d6db2",
+          "#7890c4",
+          "#a3b3d7",
+          "#cdd6e9",
+          "#edf0f7"
+        ]
+      },
+      "ink-secondary": {
+        "role": "neutral",
+        "displayName": "Ink Secondary",
+        "canonical": "#374151",
+        "tonalRamp": [
+          "#1f252e",
+          "#363f4f",
+          "#4e5d73",
+          "#677a98",
+          "#8c9ab1",
+          "#b0bac9",
+          "#d4dae2",
+          "#f0f2f5"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Ink Muted",
+        "canonical": "#6b7280",
+        "tonalRamp": [
+          "#23252a",
+          "#3c4048",
+          "#585e6a",
+          "#747c8b",
+          "#959ba7",
+          "#b7bbc3",
+          "#d8dade",
+          "#f1f2f3"
+        ]
+      },
+      "ink-on-field": {
+        "role": "neutral",
+        "displayName": "Ink On Field",
+        "canonical": "#4b5563",
+        "tonalRamp": [
+          "#21252c",
+          "#39414b",
+          "#545f6e",
+          "#6e7d91",
+          "#919cab",
+          "#b4bbc6",
+          "#d6dae0",
+          "#f0f2f4"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#e5e7eb",
+        "tonalRamp": [
+          "#21252b",
+          "#3a3f4b",
+          "#545d6e",
+          "#6f7a90",
+          "#919aab",
+          "#b4bac5",
+          "#d7dae0",
+          "#f1f2f4"
+        ]
+      },
+      "hairline-strong": {
+        "role": "neutral",
+        "displayName": "Hairline Strong",
+        "canonical": "#d1d5db",
+        "tonalRamp": [
+          "#22252b",
+          "#3a414a",
+          "#555f6d",
+          "#707c8f",
+          "#929caa",
+          "#b5bbc5",
+          "#d7dae0",
+          "#f1f2f4"
+        ]
+      },
+      "today-wash": {
+        "role": "neutral",
+        "displayName": "Today Wash",
+        "canonical": "#fafbff",
+        "tonalRamp": [
+          "#000f4d",
+          "#001b85",
+          "#0027c2",
+          "#0033ff",
+          "#3d64ff",
+          "#7a95ff",
+          "#b8c6ff",
+          "#e5ebff"
+        ]
+      },
+      "calendar-blue": {
+        "role": "calendar",
+        "displayName": "Calendar Blue",
+        "canonical": "#2563eb",
+        "tonalRamp": [
+          "#061a46",
+          "#0b2e79",
+          "#1043b2",
+          "#1558ea",
+          "#4d80ef",
+          "#86a8f4",
+          "#bed0f9",
+          "#e8eefd"
+        ]
+      },
+      "calendar-green": {
+        "role": "calendar",
+        "displayName": "Calendar Green",
+        "canonical": "#16a34a",
+        "tonalRamp": [
+          "#09431f",
+          "#107535",
+          "#17ab4e",
+          "#1ee166",
+          "#54e88b",
+          "#8aefaf",
+          "#c0f7d4",
+          "#e9fcf0"
+        ]
+      },
+      "calendar-amber": {
+        "role": "calendar",
+        "displayName": "Calendar Amber",
+        "canonical": "#d97706",
+        "tonalRamp": [
+          "#4a2902",
+          "#814704",
+          "#bd6705",
+          "#f88807",
+          "#faa542",
+          "#fbc17e",
+          "#fddeba",
+          "#fef3e6"
+        ]
+      },
+      "calendar-violet": {
+        "role": "calendar",
+        "displayName": "Calendar Violet",
+        "canonical": "#7c3aed",
+        "tonalRamp": [
+          "#1e0646",
+          "#340b79",
+          "#4c10b2",
+          "#6415ea",
+          "#894def",
+          "#ae86f4",
+          "#d3bef9",
+          "#efe8fd"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "brand": {
+        "displayName": "Brand",
+        "purpose": "Roka wordmark in the top bar."
+      },
+      "range": {
+        "displayName": "Range",
+        "purpose": "Date range in the main toolbar."
+      },
+      "day-number": {
+        "displayName": "Day number",
+        "purpose": "Weekday numbers and their 36px hit circle."
+      },
+      "heading": {
+        "displayName": "Heading",
+        "purpose": "Mini month heading and compact panel titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Calendar names, footer rows, and body copy."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Today, view tabs, and compact controls."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase field labels, weekday initials, and the all-day label."
+      },
+      "hour": {
+        "displayName": "Hour",
+        "purpose": "Time-rail markings."
+      }
+    },
+    "shadows": [
+      {
+        "name": "raised",
+        "value": "0 1px 2px rgba(17, 24, 39, 0.08)",
+        "purpose": "Active segmented tab sitting on its track."
+      },
+      {
+        "name": "empty",
+        "value": "0 1px 2px rgba(17, 24, 39, 0.04)",
+        "purpose": "Quiet empty-state card over the week grid."
+      }
+    ],
+    "motion": [
+      {
+        "name": "fast",
+        "value": "120ms cubic-bezier(0.2, 0.7, 0.3, 1)",
+        "purpose": "Hover, focus, and active color transitions on controls."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "desktop-min",
+        "value": "1024px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one primary action, New event, in Roka Blue.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg>New event</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 16px; border: 1px solid transparent; border-radius: 8px; background: #2563eb; color: #ffffff; font: 600 13px/1.3 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif; cursor: pointer; transition: background-color 120ms cubic-bezier(0.2, 0.7, 0.3, 1); } .ds-btn-primary svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .ds-btn-primary:hover { background: #1d4ed8; } .ds-btn-primary:active { background: #1e40af; } .ds-btn-primary:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "A quiet white button with a strong hairline border, used for Today and secondary actions.",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\">Today</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 13px; border: 1px solid #d1d5db; border-radius: 8px; background: #ffffff; color: #111827; font: 600 13px/1.3 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif; cursor: pointer; transition: background-color 120ms cubic-bezier(0.2, 0.7, 0.3, 1); } .ds-btn-secondary:hover { background: #f9fafb; } .ds-btn-secondary:active { background: #f3f4f6; } .ds-btn-secondary:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; } .ds-btn-secondary:disabled { opacity: 0.55; cursor: not-allowed; }"
+    },
+    {
+      "name": "Icon Button",
+      "kind": "button",
+      "refersTo": "icon-button",
+      "description": "A square icon control for settings, arrows, month navigation, and calendar visibility.",
+      "html": "<button class=\"ds-icon-button\" type=\"button\" aria-label=\"Settings\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1\"/></svg></button>",
+      "css": ".ds-icon-button { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #6b7280; cursor: pointer; transition: background-color 120ms cubic-bezier(0.2, 0.7, 0.3, 1), color 120ms cubic-bezier(0.2, 0.7, 0.3, 1); } .ds-icon-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .ds-icon-button:hover { background: #f3f4f6; color: #374151; } .ds-icon-button:active { background: #e5e7eb; } .ds-icon-button:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; } .ds-icon-button:disabled { cursor: not-allowed; }"
+    },
+    {
+      "name": "Search Field",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "The top bar search trigger, drawn as a Field Grey field with a search icon.",
+      "html": "<button class=\"ds-search\" type=\"button\" aria-label=\"Search events\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m20 20-3.5-3.5\"/></svg><span>Search events</span></button>",
+      "css": ".ds-search { display: flex; align-items: center; gap: 9px; width: 340px; height: 36px; padding: 0 12px; border: 1px solid #e5e7eb; border-radius: 8px; background: #f3f4f6; color: #4b5563; font: 400 12.5px/1.3 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif; text-align: left; cursor: pointer; transition: background-color 120ms cubic-bezier(0.2, 0.7, 0.3, 1); } .ds-search svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .ds-search:hover { background: #eceef1; } .ds-search:active { background: #e5e7eb; } .ds-search:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }"
+    },
+    {
+      "name": "Segmented View Tabs",
+      "kind": "nav",
+      "refersTo": "segmented-tab",
+      "description": "The Day, Week, Month, and Agenda segmented control; the active tab is raised white.",
+      "html": "<div class=\"ds-segmented\" role=\"group\" aria-label=\"Calendar view\"><button class=\"ds-segmented__tab\" type=\"button\">Day</button><button class=\"ds-segmented__tab ds-segmented__tab--active\" type=\"button\" aria-pressed=\"true\">Week</button><button class=\"ds-segmented__tab\" type=\"button\">Month</button><button class=\"ds-segmented__tab\" type=\"button\">Agenda</button></div>",
+      "css": ".ds-segmented { display: inline-flex; padding: 3px; border-radius: 8px; background: #f3f4f6; } .ds-segmented__tab { padding: 6px 13px; border: 0; border-radius: 6px; background: transparent; color: #4b5563; font: 600 12px/1.3 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif; cursor: pointer; transition: background-color 120ms cubic-bezier(0.2, 0.7, 0.3, 1), color 120ms cubic-bezier(0.2, 0.7, 0.3, 1); } .ds-segmented__tab:hover { background: #eceef1; color: #111827; } .ds-segmented__tab:active { background: #e5e7eb; } .ds-segmented__tab:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; } .ds-segmented__tab--active { background: #ffffff; color: #111827; box-shadow: 0 1px 2px rgba(17, 24, 39, 0.08); } .ds-segmented__tab:disabled { cursor: default; }"
+    },
+    {
+      "name": "Mini Month Day",
+      "kind": "button",
+      "refersTo": "mini-month-day-today",
+      "description": "A 24px circular day in the sidebar mini month; today is the only filled blue disc.",
+      "html": "<button class=\"ds-mini-day ds-mini-day--today\" type=\"button\" aria-current=\"date\">23</button>",
+      "css": ".ds-mini-day { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 999px; background: #f9fafb; color: #374151; font: 500 11.5px/1 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif; cursor: pointer; transition: background-color 120ms cubic-bezier(0.2, 0.7, 0.3, 1), color 120ms cubic-bezier(0.2, 0.7, 0.3, 1); } .ds-mini-day:hover { background: #f3f4f6; color: #111827; } .ds-mini-day:active { background: #e5e7eb; } .ds-mini-day:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; } .ds-mini-day--today { background: #2563eb; color: #ffffff; font-weight: 600; } .ds-mini-day--today:hover { background: #1d4ed8; color: #ffffff; }"
+    },
+    {
+      "name": "Calendar Dot",
+      "kind": "custom",
+      "refersTo": "calendar-dot",
+      "description": "The 11px palette square that identifies a calendar in the sidebar.",
+      "html": "<span class=\"ds-cal-dot\" data-color=\"blue\" aria-hidden=\"true\"></span>",
+      "css": ".ds-cal-dot { display: inline-block; flex: none; width: 11px; height: 11px; border-radius: 3px; background: #d1d5db; } .ds-cal-dot[data-color=\"blue\"] { background: #2563eb; } .ds-cal-dot[data-color=\"green\"] { background: #16a34a; } .ds-cal-dot[data-color=\"amber\"] { background: #d97706; } .ds-cal-dot[data-color=\"violet\"] { background: #7c3aed; } .ds-cal-dot[data-hidden=\"true\"] { border: 1px solid #d1d5db; background: transparent; }"
+    },
+    {
+      "name": "Week Day Header",
+      "kind": "custom",
+      "description": "A weekday header cell with an uppercase day name and a 23px day number; today is a 36px blue disc.",
+      "html": "<div class=\"ds-week-day ds-week-day--today\"><span class=\"ds-week-day__name\">Wed</span><span class=\"ds-week-day__number\">23</span></div>",
+      "css": ".ds-week-day { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 10px 10px 8px; border-left: 1px solid #f3f4f6; background: #ffffff; } .ds-week-day__name { color: #6b7280; font: 600 10.5px/1.2 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; } .ds-week-day__number { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 999px; color: #111827; font: 600 23px/1 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif; letter-spacing: -0.02em; } .ds-week-day--today .ds-week-day__name { color: #2563eb; } .ds-week-day--today .ds-week-day__number { background: #2563eb; color: #ffffff; }"
+    },
+    {
+      "name": "Empty State",
+      "kind": "custom",
+      "description": "The quiet first-run card centered over the empty Week grid.",
+      "html": "<div class=\"ds-empty\" role=\"status\"><p class=\"ds-empty__title\">No events this week</p><p class=\"ds-empty__body\">Your week is clear. Choose New event to add your first plan.</p></div>",
+      "css": ".ds-empty { max-width: 290px; padding: 14px 18px; border: 1px solid #e5e7eb; border-radius: 10px; background: #ffffff; box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04); text-align: center; } .ds-empty__title { margin: 0; color: #111827; font: 600 13px/1.3 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif; } .ds-empty__body { margin: 4px 0 0; color: #6b7280; font: 400 12px/1.3 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif; }"
+    },
+    {
+      "name": "Link Button",
+      "kind": "button",
+      "description": "A quiet text action used for the sidebar footer's Import, Export, Settings, and About entries.",
+      "html": "<button class=\"ds-link\" type=\"button\">Import .ics</button>",
+      "css": ".ds-link { padding: 0; border: 0; border-radius: 2px; background: transparent; color: #6b7280; font: 400 12px/1.3 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif; cursor: pointer; transition: color 120ms cubic-bezier(0.2, 0.7, 0.3, 1); } .ds-link:hover { color: #111827; text-decoration: underline; text-underline-offset: 2px; } .ds-link:active { color: #111827; } .ds-link:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Desk Calendar",
+    "overview": "Roka's interface is the category standard played straight: a clean white week grid, a quiet grey sidebar, ink text, and one confident blue accent. The chosen look is \"The usual\", built from the chosen brief in `.impeccable/surfaces/apps-web-src-screens-calendarscreen-tsx.md` and the chosen sketch [docs/design/calendar.html](docs/design/calendar.html). Notion Calendar is the craft bar.\n\nThe interface should disappear into the task. A privacy-minded person opens Roka on a laptop and immediately recognises the week, today, the current time, the Personal calendar, and the one obvious way to add an event. Structure comes from hairlines and softly tinted surfaces, not from boxes, gradients, or decoration. Dates and times use the browser locale with tabular numerals; the font is the system sans stack, so nothing is fetched and nothing shifts after load.",
+    "keyCharacteristics": [
+      "Three zones: a 60px top bar, a 272px quiet grey sidebar, and a white main area with a 56px toolbar above the view.",
+      "One accent blue (#2563EB) earns every highlight: primary action, today, focus, and the current-time line.",
+      "Hairline rules (#E5E7EB) and tinted fills carry hierarchy; shadows are reserved for raised controls and the empty-state card.",
+      "Compact, scannable type on a 10–13px interface scale, with a 19px date range and 23px day numbers.",
+      "Light theme only, English-only, 1024px and wider; all icons are authored inline SVG and all assets ship with the app."
+    ],
+    "rules": [
+      {
+        "name": "The One Blue Rule",
+        "body": "One accent blue (#2563EB) marks the primary action, today, focus, and the current time. No other hue is used for chrome or navigation.",
+        "section": "colors"
+      },
+      {
+        "name": "The Readable Muted Rule",
+        "body": "Small secondary text uses #6B7280 on Paper (#FFFFFF) and Quiet Grey (#F9FAFB), and #4B5563 on Field Grey (#F3F4F6); never ship lighter grey text. Every text pairing stays at 4.5:1 or better.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do use Roka Blue (#2563EB) only for the primary action, today, focus, and the current-time line.",
+      "Do separate regions with 1px Hairline (#E5E7EB) borders and Quiet Grey (#F9FAFB) fills.",
+      "Do use the system sans stack with tabular numerals and the 10–13px interface type scale.",
+      "Do show a 2px #2563EB focus outline with 2px offset on every interactive element.",
+      "Do use 36px targets for primary and icon controls, 32px for secondary controls, and 24px for compact icon and day controls.",
+      "Do keep labels readable: #6B7280 on Paper or Quiet Grey, #4B5563 on Field Grey.",
+      "Do use authored inline SVG icons with a 1.8 stroke and consistent 16–18px sizing."
+    ],
+    "donts": [
+      "Don't add a second accent hue to chrome, buttons, or navigation.",
+      "Don't use gradients, glass, large drop shadows, or decorative backgrounds.",
+      "Don't use any text lighter than #6B7280, or #4B5563 on Field Grey.",
+      "Don't add external fonts, icon packages, CDNs, or runtime network requests.",
+      "Don't build a phone or tablet layout; the interface targets 1024px and wider.",
+      "Don't replace the three-zone shell or its proportions when adding a new view."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "31ce04b68892c9d68c06bd1cd33cc1b513256c560c8e90192ea2039dc876c249"
+  }
+}
