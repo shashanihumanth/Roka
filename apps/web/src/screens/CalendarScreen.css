@@ -1007,6 +1007,34 @@
   gap: var(--space-6);
 }
 
+/* Occurrence scope prompt */
+.scope-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-9);
+}
+
+.scope-prompt__question {
+  color: var(--color-ink-secondary);
+  font-size: var(--font-size-base);
+}
+
+.scope-prompt__options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-7);
+}
+
+.scope-prompt .scope-prompt__option {
+  justify-content: flex-start;
+  width: 100%;
+}
+
+.scope-prompt__note {
+  color: var(--color-ink-muted);
+  font-size: 12px;
+}
+
 /* Calendar dialogs */
 .calendar-dialog {
   width: min(400px, calc(100vw - 48px));

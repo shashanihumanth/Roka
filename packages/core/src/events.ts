@@ -32,6 +32,8 @@ interface EventCommon {
   location: string;
   isSeries: boolean;
   recurrence: RecurrenceRule | null;
+  /** How many detached standalone events still belong to this series. */
+  detachedEventCount: number;
 }
 
 /** A timed standalone event or series master as stored. */
@@ -45,6 +47,8 @@ export type EventRecord = TimedEventRecord | AllDayEventRecord;
 
 interface OccurrenceCommon {
   eventId: string;
+  /** The occurrence's local date in the event timezone, or its start date. */
+  occurrenceDate: string;
   occurrenceStart: string;
   calendarId: string;
   title: string;
@@ -76,6 +80,40 @@ export type EventCreateFields = {
 export type EventUpdateFields = EventCreateFields;
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string };
+
+/** The part of a series an edit or delete applies to. */
+export const OCCURRENCE_SCOPES = ['this', 'following', 'all'] as const;
+export type OccurrenceScope = (typeof OCCURRENCE_SCOPES)[number];
+
+/**
+ * Validates the scope and occurrence date supplied with an occurrence edit or
+ * delete. `all` is the default, and `this` and `following` need a date.
+ */
+export function validateOccurrenceScope(
+  scope: unknown,
+  occurrence: unknown,
+): ValidationResult<{ scope: OccurrenceScope; occurrenceDate: string | null }> {
+  const value = scope === undefined ? 'all' : scope;
+  if (!(OCCURRENCE_SCOPES as readonly unknown[]).includes(value)) {
+    return { ok: false, error: 'scope must be "this", "following", or "all".' };
+  }
+  const parsedScope = value as OccurrenceScope;
+  if (parsedScope === 'all') {
+    if (occurrence !== undefined && occurrence !== null) {
+      if (typeof occurrence !== 'string' || !isValidIsoDate(occurrence)) {
+        return { ok: false, error: 'occurrence must be a valid YYYY-MM-DD date.' };
+      }
+    }
+    return { ok: true, value: { scope: 'all', occurrenceDate: null } };
+  }
+  if (typeof occurrence !== 'string' || !isValidIsoDate(occurrence)) {
+    return {
+      ok: false,
+      error: 'occurrence must be a valid YYYY-MM-DD date for this scope.',
+    };
+  }
+  return { ok: true, value: { scope: parsedScope, occurrenceDate: occurrence } };
+}
 
 const CREATE_KEYS = new Set([
   'calendarId',

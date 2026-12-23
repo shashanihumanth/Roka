@@ -173,7 +173,7 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
   const openEvent = (occurrence: EventOccurrence, opener: HTMLElement) => {
     void fetchEvent(occurrence.eventId)
       .then((event) => {
-        setDialog({ initial: { mode: 'edit', event }, opener });
+        setDialog({ initial: { mode: 'edit', event, occurrence }, opener });
       })
       .catch((error: unknown) => {
         setAnnouncement(error instanceof Error ? error.message : 'Roka could not open the event.');

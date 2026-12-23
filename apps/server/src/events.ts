@@ -46,6 +46,43 @@ type EventInsert = {
   recurrence: RecurrenceRule | null;
 } & EventTiming;
 
+/** One occurrence removed from a series, optionally with its detached event. */
+export interface SeriesExclusionRecord {
+  seriesId: string;
+  occurrenceDate: string;
+  detachedEventId: string | null;
+}
+
+/** A detached event's link back to the series occurrence it came from. */
+export interface EventOriginLink {
+  seriesId: string;
+  occurrenceDate: string;
+}
+
+/** What a delete saved so its five-second undo can put it back. */
+export type UndoSnapshot =
+  | {
+      kind: 'event';
+      event: EventRecord;
+      exclusions: SeriesExclusionRecord[];
+      originLinks: EventOriginLink[];
+    }
+  | { kind: 'exclusion'; seriesId: string; occurrenceDate: string }
+  | {
+      kind: 'truncation';
+      seriesId: string;
+      recurrence: RecurrenceRule;
+      exclusions: SeriesExclusionRecord[];
+    };
+
+export type UndoApplyResult =
+  { ok: true; event: EventRecord } | { ok: false; reason: 'undo_conflict' | 'calendar_missing' };
+
+export interface OccurrenceTarget {
+  ordinal: number;
+  excluded: boolean;
+}
+
 const SELECT_EVENT_COLUMNS = `
 id, calendar_id, uid, title, description, location, kind,
 start_utc, end_utc, timezone, start_date, end_date,
@@ -86,6 +123,12 @@ interface RecurrenceColumns {
   endKind: string | null;
   endDate: string | null;
   count: number | null;
+}
+
+interface ExclusionRow {
+  series_id: string;
+  occurrence_date: string;
+  detached_event_id: string | null;
 }
 
 function recurrenceColumns(rule: RecurrenceRule | null): RecurrenceColumns {
@@ -147,7 +190,7 @@ function mapRecurrence(row: EventRow): RecurrenceRule | null {
   };
 }
 
-function mapRow(row: EventRow): EventRecord {
+function mapRow(row: EventRow, detachedEventCount = 0): EventRecord {
   const recurrence = mapRecurrence(row);
   const common = {
     id: row.id,
@@ -158,6 +201,7 @@ function mapRow(row: EventRow): EventRecord {
     location: row.location,
     isSeries: recurrence !== null,
     recurrence,
+    detachedEventCount,
   };
   if (row.kind === 'timed') {
     return {
@@ -188,9 +232,33 @@ function timingOf(record: EventRecord): EventTiming {
   return { kind: 'all_day', startDate: record.startDate, endDate: record.endDate };
 }
 
-function occurrenceFromRecord(record: EventRecord, timing: EventTiming): EventOccurrence {
+function localDateOfInstant(instant: string, timezone: string): string {
+  const local = DateTime.fromISO(instant, { zone: 'utc' }).setZone(timezone);
+  const date = local.toISODate();
+  if (date === null) {
+    throw new Error('The occurrence date could not be determined.');
+  }
+  return date;
+}
+
+function occurrenceDateOf(record: EventRecord, timing: EventTiming): string {
+  if (timing.kind === 'all_day') {
+    return timing.startDate;
+  }
+  return localDateOfInstant(
+    timing.startUtc,
+    record.kind === 'timed' ? record.timezone : timing.timezone,
+  );
+}
+
+function occurrenceFromRecord(
+  record: EventRecord,
+  timing: EventTiming,
+  occurrenceDate: string,
+): EventOccurrence {
   const common = {
     eventId: record.id,
+    occurrenceDate,
     calendarId: record.calendarId,
     title: record.title,
     description: record.description,
@@ -219,7 +287,8 @@ function occurrenceFromRecord(record: EventRecord, timing: EventTiming): EventOc
 
 function mapOccurrence(row: EventRow): EventOccurrence {
   const record = mapRow(row);
-  return occurrenceFromRecord(record, timingOf(record));
+  const timing = timingOf(record);
+  return occurrenceFromRecord(record, timing, occurrenceDateOf(record, timing));
 }
 
 function insertEvent(db: Db, event: EventInsert): void {
@@ -276,9 +345,125 @@ function insertEvent(db: Db, event: EventInsert): void {
   );
 }
 
+function insertFields(db: Db, id: string, uid: string, fields: EventUpdateFields): void {
+  const common = {
+    id,
+    uid,
+    calendarId: fields.calendarId,
+    title: fields.title,
+    description: fields.description,
+    location: fields.location,
+    recurrence: fields.recurrence,
+  };
+  if (fields.kind === 'timed') {
+    insertEvent(db, {
+      ...common,
+      kind: 'timed',
+      startUtc: fields.startUtc,
+      endUtc: fields.endUtc,
+      timezone: fields.timezone,
+    });
+  } else {
+    insertEvent(db, {
+      ...common,
+      kind: 'all_day',
+      startDate: fields.startDate,
+      endDate: fields.endDate,
+    });
+  }
+}
+
+function listExclusions(db: Db, seriesId: string): SeriesExclusionRecord[] {
+  return db
+    .prepare<[string], ExclusionRow>(
+      `SELECT series_id, occurrence_date, detached_event_id
+       FROM series_exclusions
+       WHERE series_id = ?
+       ORDER BY occurrence_date`,
+    )
+    .all(seriesId)
+    .map((row) => ({
+      seriesId: row.series_id,
+      occurrenceDate: row.occurrence_date,
+      detachedEventId: row.detached_event_id,
+    }));
+}
+
+function findExclusion(
+  db: Db,
+  seriesId: string,
+  occurrenceDate: string,
+): SeriesExclusionRecord | undefined {
+  const row = db
+    .prepare<[string, string], ExclusionRow>(
+      `SELECT series_id, occurrence_date, detached_event_id
+       FROM series_exclusions
+       WHERE series_id = ? AND occurrence_date = ?`,
+    )
+    .get(seriesId, occurrenceDate);
+  return row === undefined
+    ? undefined
+    : {
+        seriesId: row.series_id,
+        occurrenceDate: row.occurrence_date,
+        detachedEventId: row.detached_event_id,
+      };
+}
+
+function exclusionDateSet(db: Db, seriesId: string): Set<string> {
+  return new Set(listExclusions(db, seriesId).map((exclusion) => exclusion.occurrenceDate));
+}
+
+function detachedEventCount(db: Db, seriesId: string): number {
+  const row = db
+    .prepare<[string], { count: number }>(
+      'SELECT COUNT(*) AS count FROM series_exclusions WHERE series_id = ? AND detached_event_id IS NOT NULL',
+    )
+    .get(seriesId);
+  return row?.count ?? 0;
+}
+
+function existingDetachedId(db: Db, id: string | null): string | null {
+  if (id === null) {
+    return null;
+  }
+  return getEvent(db, id) === undefined ? null : id;
+}
+
+function insertExclusion(
+  db: Db,
+  seriesId: string,
+  occurrenceDate: string,
+  detachedEventId: string | null,
+): void {
+  db.prepare(
+    `INSERT OR IGNORE INTO series_exclusions (series_id, occurrence_date, detached_event_id)
+     VALUES (?, ?, ?)`,
+  ).run(seriesId, occurrenceDate, detachedEventId);
+}
+
+function setEventRecurrence(db: Db, id: string, rule: RecurrenceRule): void {
+  const recurrence = recurrenceColumns(rule);
+  db.prepare(
+    `UPDATE events
+     SET recurrence_frequency = ?, recurrence_interval = ?, recurrence_weekdays = ?,
+         recurrence_end_kind = ?, recurrence_end_date = ?, recurrence_count = ?,
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     WHERE id = ?`,
+  ).run(
+    recurrence.frequency,
+    recurrence.interval,
+    recurrence.weekdays,
+    recurrence.endKind,
+    recurrence.endDate,
+    recurrence.count,
+    id,
+  );
+}
+
 export function getEvent(db: Db, id: string): EventRecord | undefined {
   const row = db.prepare<[string], EventRow>(SELECT_EVENT).get(id);
-  return row === undefined ? undefined : mapRow(row);
+  return row === undefined ? undefined : mapRow(row, detachedEventCount(db, id));
 }
 
 export function listOccurrences(
@@ -307,6 +492,7 @@ export function listOccurrences(
       continue;
     }
     const startDate = seriesStartDate(record);
+    const excludedDates = exclusionDateSet(db, record.id);
 
     if (record.kind === 'timed') {
       const durationMs =
@@ -324,6 +510,9 @@ export function listOccurrences(
         continue;
       }
       for (const occurrenceDate of generateRecurrenceDates(rule, startDate, searchFrom, searchTo)) {
+        if (excludedDates.has(occurrenceDate.date)) {
+          continue;
+        }
         const timing = resolveSeriesOccurrence(record, occurrenceDate.date);
         if (timing.kind !== 'timed') {
           continue;
@@ -333,7 +522,7 @@ export function listOccurrences(
         if (endMs <= rangeStartMs || startMs >= rangeEndMs) {
           continue;
         }
-        occurrences.push(occurrenceFromRecord(record, timing));
+        occurrences.push(occurrenceFromRecord(record, timing, occurrenceDate.date));
       }
       continue;
     }
@@ -347,6 +536,9 @@ export function listOccurrences(
       continue;
     }
     for (const occurrenceDate of generateRecurrenceDates(rule, startDate, searchFrom, searchTo)) {
+      if (excludedDates.has(occurrenceDate.date)) {
+        continue;
+      }
       const timing = resolveSeriesOccurrence(record, occurrenceDate.date);
       if (timing.kind !== 'all_day') {
         continue;
@@ -354,7 +546,7 @@ export function listOccurrences(
       if (timing.endDate <= from || timing.startDate >= to) {
         continue;
       }
-      occurrences.push(occurrenceFromRecord(record, timing));
+      occurrences.push(occurrenceFromRecord(record, timing, occurrenceDate.date));
     }
   }
 
@@ -369,34 +561,7 @@ export function listOccurrences(
 export function createEvent(db: Db, fields: EventCreateFields): EventRecord {
   const id = randomUUID();
   const uid = `${randomUUID()}@roka.local`;
-  if (fields.kind === 'timed') {
-    insertEvent(db, {
-      id,
-      uid,
-      calendarId: fields.calendarId,
-      title: fields.title,
-      description: fields.description,
-      location: fields.location,
-      recurrence: fields.recurrence,
-      kind: 'timed',
-      startUtc: fields.startUtc,
-      endUtc: fields.endUtc,
-      timezone: fields.timezone,
-    });
-  } else {
-    insertEvent(db, {
-      id,
-      uid,
-      calendarId: fields.calendarId,
-      title: fields.title,
-      description: fields.description,
-      location: fields.location,
-      recurrence: fields.recurrence,
-      kind: 'all_day',
-      startDate: fields.startDate,
-      endDate: fields.endDate,
-    });
-  }
+  insertFields(db, id, uid, fields);
   return getEvent(db, id) as EventRecord;
 }
 
@@ -456,16 +621,204 @@ export function updateEvent(
       id,
     );
   }
+  if (fields.recurrence === null) {
+    db.prepare<[string]>('DELETE FROM series_exclusions WHERE series_id = ?').run(id);
+  }
   return getEvent(db, id);
 }
 
-export function deleteEvent(db: Db, id: string): EventRecord | undefined {
+/** Finds the rule occurrence a scope targets and whether it is excluded. */
+export function findOccurrenceTarget(
+  db: Db,
+  record: EventRecord,
+  occurrenceDate: string,
+): OccurrenceTarget | undefined {
+  const rule = record.recurrence;
+  if (rule === null) {
+    return undefined;
+  }
+  const start = seriesStartDate(record);
+  const match = generateRecurrenceDates(rule, start, occurrenceDate, occurrenceDate).find(
+    (occurrence) => occurrence.date === occurrenceDate,
+  );
+  if (match === undefined) {
+    return undefined;
+  }
+  return {
+    ordinal: match.ordinal,
+    excluded: findExclusion(db, record.id, occurrenceDate) !== undefined,
+  };
+}
+
+/** The rule a split gives the new series: a count keeps only its remaining occurrences. */
+export function followingRule(rule: RecurrenceRule, ordinal: number): RecurrenceRule {
+  if (rule.end.kind !== 'after') {
+    return rule;
+  }
+  return { ...rule, end: { kind: 'after', count: rule.end.count - ordinal + 1 } };
+}
+
+/** The rule the original series keeps after a split before the chosen occurrence. */
+function truncatedRule(
+  rule: RecurrenceRule,
+  occurrenceDate: string,
+  ordinal: number,
+): RecurrenceRule | null {
+  if (ordinal <= 1) {
+    return null;
+  }
+  if (rule.end.kind === 'after') {
+    return { ...rule, end: { kind: 'after', count: ordinal - 1 } };
+  }
+  const previousDate = DateTime.fromISO(occurrenceDate, { zone: 'utc' })
+    .minus({ days: 1 })
+    .toISODate();
+  if (previousDate === null) {
+    throw new Error('The series end date could not be determined.');
+  }
+  return { ...rule, end: { kind: 'until', date: previousDate } };
+}
+
+/** A record with one occurrence's timing, used as the base for a scoped edit. */
+export function occurrenceEditBase(
+  record: EventRecord,
+  occurrenceDate: string,
+  recurrence: RecurrenceRule | null,
+): EventRecord {
+  const timing = resolveSeriesOccurrence(record, occurrenceDate);
+  const common = {
+    id: record.id,
+    uid: record.uid,
+    calendarId: record.calendarId,
+    title: record.title,
+    description: record.description,
+    location: record.location,
+    isSeries: recurrence !== null,
+    recurrence,
+    detachedEventCount: 0,
+  };
+  if (timing.kind === 'timed') {
+    return { ...common, ...timing };
+  }
+  return { ...common, ...timing };
+}
+
+/** Excludes one occurrence and creates its detached standalone event. */
+export function detachOccurrence(
+  db: Db,
+  series: EventRecord,
+  occurrenceDate: string,
+  fields: EventUpdateFields,
+): EventRecord | undefined {
+  if (findExclusion(db, series.id, occurrenceDate) !== undefined) {
+    return undefined;
+  }
+  const id = randomUUID();
+  const uid = `${randomUUID()}@roka.local`;
+  db.transaction(() => {
+    insertFields(db, id, uid, fields);
+    db.prepare(
+      `INSERT INTO series_exclusions (series_id, occurrence_date, detached_event_id)
+       VALUES (?, ?, ?)`,
+    ).run(series.id, occurrenceDate, id);
+  })();
+  return getEvent(db, id);
+}
+
+/** Ends the original series before the occurrence and starts the new one there. */
+export function splitSeries(
+  db: Db,
+  series: EventRecord,
+  occurrenceDate: string,
+  ordinal: number,
+  fields: EventUpdateFields,
+): EventRecord | undefined {
+  const rule = series.recurrence;
+  if (rule === null) {
+    return undefined;
+  }
+  const truncated = truncatedRule(rule, occurrenceDate, ordinal);
+  const id = randomUUID();
+  const uid = `${randomUUID()}@roka.local`;
+  db.transaction(() => {
+    insertFields(db, id, uid, fields);
+    db.prepare(
+      `UPDATE series_exclusions
+       SET series_id = ?
+       WHERE series_id = ? AND occurrence_date >= ?`,
+    ).run(id, series.id, occurrenceDate);
+    if (truncated === null) {
+      db.prepare<[string]>('DELETE FROM events WHERE id = ?').run(series.id);
+    } else {
+      setEventRecurrence(db, series.id, truncated);
+    }
+  })();
+  return getEvent(db, id);
+}
+
+/** Deletes an event or whole series and keeps what undo needs to restore it. */
+export function captureDeleteSnapshot(db: Db, id: string): UndoSnapshot | undefined {
   const existing = getEvent(db, id);
   if (existing === undefined) {
     return undefined;
   }
+  const exclusions = existing.isSeries ? listExclusions(db, existing.id) : [];
+  const originLinks = db
+    .prepare<[string], { series_id: string; occurrence_date: string }>(
+      `SELECT series_id, occurrence_date
+       FROM series_exclusions
+       WHERE detached_event_id = ?
+       ORDER BY series_id, occurrence_date`,
+    )
+    .all(id)
+    .map((row) => ({ seriesId: row.series_id, occurrenceDate: row.occurrence_date }));
   db.prepare<[string]>('DELETE FROM events WHERE id = ?').run(id);
-  return existing;
+  return { kind: 'event', event: existing, exclusions, originLinks };
+}
+
+/** Excludes one occurrence when deleting with "this event". */
+export function excludeOccurrence(
+  db: Db,
+  seriesId: string,
+  occurrenceDate: string,
+): UndoSnapshot | undefined {
+  const series = getEvent(db, seriesId);
+  if (series === undefined || series.recurrence === null) {
+    return undefined;
+  }
+  db.prepare(
+    `INSERT INTO series_exclusions (series_id, occurrence_date, detached_event_id)
+     VALUES (?, ?, NULL)`,
+  ).run(seriesId, occurrenceDate);
+  return { kind: 'exclusion', seriesId, occurrenceDate };
+}
+
+/** Ends a series before an occurrence when deleting with "this and following". */
+export function deleteFollowing(
+  db: Db,
+  series: EventRecord,
+  occurrenceDate: string,
+  ordinal: number,
+): UndoSnapshot | undefined {
+  const rule = series.recurrence;
+  if (rule === null) {
+    return undefined;
+  }
+  const truncated = truncatedRule(rule, occurrenceDate, ordinal);
+  if (truncated === null) {
+    return captureDeleteSnapshot(db, series.id);
+  }
+  const removed = listExclusions(db, series.id).filter(
+    (exclusion) => exclusion.occurrenceDate >= occurrenceDate,
+  );
+  db.transaction(() => {
+    db.prepare('DELETE FROM series_exclusions WHERE series_id = ? AND occurrence_date >= ?').run(
+      series.id,
+      occurrenceDate,
+    );
+    setEventRecurrence(db, series.id, truncated);
+  })();
+  return { kind: 'truncation', seriesId: series.id, recurrence: rule, exclusions: removed };
 }
 
 export function restoreEvent(db: Db, event: EventRecord): EventRecord {
@@ -498,4 +851,71 @@ export function restoreEvent(db: Db, event: EventRecord): EventRecord {
     });
   }
   return getEvent(db, event.id) as EventRecord;
+}
+
+/** Applies a delete snapshot back, reattaching links whose events still exist. */
+export function applyUndo(db: Db, snapshot: UndoSnapshot): UndoApplyResult {
+  if (snapshot.kind === 'event') {
+    if (getEvent(db, snapshot.event.id) !== undefined) {
+      return { ok: false, reason: 'undo_conflict' };
+    }
+    try {
+      const restored = restoreEvent(db, snapshot.event);
+      if (snapshot.event.recurrence !== null) {
+        for (const exclusion of snapshot.exclusions) {
+          insertExclusion(
+            db,
+            exclusion.seriesId,
+            exclusion.occurrenceDate,
+            existingDetachedId(db, exclusion.detachedEventId),
+          );
+        }
+      }
+      for (const link of snapshot.originLinks) {
+        db.prepare(
+          `UPDATE series_exclusions
+           SET detached_event_id = ?
+           WHERE series_id = ? AND occurrence_date = ? AND detached_event_id IS NULL`,
+        ).run(restored.id, link.seriesId, link.occurrenceDate);
+      }
+      return { ok: true, event: getEvent(db, snapshot.event.id) as EventRecord };
+    } catch {
+      return { ok: false, reason: 'undo_conflict' };
+    }
+  }
+
+  if (snapshot.kind === 'exclusion') {
+    const series = getEvent(db, snapshot.seriesId);
+    if (series === undefined) {
+      return { ok: false, reason: 'undo_conflict' };
+    }
+    const exclusion = findExclusion(db, snapshot.seriesId, snapshot.occurrenceDate);
+    if (exclusion !== undefined) {
+      if (exclusion.detachedEventId !== null) {
+        return { ok: false, reason: 'undo_conflict' };
+      }
+      db.prepare('DELETE FROM series_exclusions WHERE series_id = ? AND occurrence_date = ?').run(
+        snapshot.seriesId,
+        snapshot.occurrenceDate,
+      );
+    }
+    return { ok: true, event: getEvent(db, snapshot.seriesId) as EventRecord };
+  }
+
+  const series = getEvent(db, snapshot.seriesId);
+  if (series === undefined) {
+    return { ok: false, reason: 'undo_conflict' };
+  }
+  db.transaction(() => {
+    setEventRecurrence(db, snapshot.seriesId, snapshot.recurrence);
+    for (const exclusion of snapshot.exclusions) {
+      insertExclusion(
+        db,
+        snapshot.seriesId,
+        exclusion.occurrenceDate,
+        existingDetachedId(db, exclusion.detachedEventId),
+      );
+    }
+  })();
+  return { ok: true, event: getEvent(db, snapshot.seriesId) as EventRecord };
 }

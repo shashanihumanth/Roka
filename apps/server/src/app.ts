@@ -8,6 +8,7 @@ import {
   validateDateRange,
   validateEventCreate,
   validateEventUpdate,
+  validateOccurrenceScope,
   validateSettingsPatch,
   type HealthResponse,
 } from '@roka/core';
@@ -21,11 +22,18 @@ import {
 } from './calendars.js';
 import { getSchemaVersion, type Db } from './db.js';
 import {
+  applyUndo,
+  captureDeleteSnapshot,
   createEvent,
-  deleteEvent,
+  deleteFollowing,
+  detachOccurrence,
+  excludeOccurrence,
+  findOccurrenceTarget,
+  followingRule,
   getEvent,
   listOccurrences,
-  restoreEvent,
+  occurrenceEditBase,
+  splitSeries,
   updateEvent,
 } from './events.js';
 import { registerRequestSecurity } from './security.js';
@@ -154,28 +162,110 @@ export function buildApp(db: Db, options: BuildAppOptions = {}): FastifyInstance
     if (existing === undefined) {
       return reply.code(404).send(errorBody('event_not_found', 'That event does not exist.'));
     }
-    const result = validateEventUpdate(request.body, existing, displayTimeZone());
+    const query = request.query as Record<string, unknown>;
+    const scope = validateOccurrenceScope(query['scope'], query['occurrence']);
+    if (!scope.ok) {
+      return reply.code(400).send(errorBody('invalid_scope', scope.error));
+    }
+    if (scope.value.scope === 'all' || existing.recurrence === null) {
+      if (scope.value.scope !== 'all' && existing.recurrence === null) {
+        return reply
+          .code(400)
+          .send(errorBody('invalid_scope', 'Occurrence scopes apply only to a series.'));
+      }
+      const result = validateEventUpdate(request.body, existing, displayTimeZone());
+      if (!result.ok) {
+        return reply.code(400).send(errorBody('invalid_event', result.error));
+      }
+      if (!calendarExists(db, result.value.calendarId)) {
+        return reply
+          .code(400)
+          .send(errorBody('invalid_calendar', 'calendarId must name an existing calendar.'));
+      }
+      const updated = updateEvent(db, existing.id, result.value);
+      if (updated === undefined) {
+        return reply.code(404).send(errorBody('event_not_found', 'That event does not exist.'));
+      }
+      return updated;
+    }
+
+    const occurrenceDate = scope.value.occurrenceDate as string;
+    const target = findOccurrenceTarget(db, existing, occurrenceDate);
+    if (target === undefined || (scope.value.scope === 'this' && target.excluded)) {
+      return reply
+        .code(400)
+        .send(errorBody('occurrence_not_found', 'That occurrence does not exist in the series.'));
+    }
+    const base =
+      scope.value.scope === 'this'
+        ? occurrenceEditBase(existing, occurrenceDate, null)
+        : occurrenceEditBase(
+            existing,
+            occurrenceDate,
+            followingRule(existing.recurrence, target.ordinal),
+          );
+    const result = validateEventUpdate(request.body, base, displayTimeZone());
     if (!result.ok) {
       return reply.code(400).send(errorBody('invalid_event', result.error));
+    }
+    if (scope.value.scope === 'this' && result.value.recurrence !== null) {
+      return reply
+        .code(400)
+        .send(
+          errorBody('invalid_event', 'A detached event is standalone; recurrence must be null.'),
+        );
     }
     if (!calendarExists(db, result.value.calendarId)) {
       return reply
         .code(400)
         .send(errorBody('invalid_calendar', 'calendarId must name an existing calendar.'));
     }
-    const updated = updateEvent(db, existing.id, result.value);
-    if (updated === undefined) {
-      return reply.code(404).send(errorBody('event_not_found', 'That event does not exist.'));
+    const saved =
+      scope.value.scope === 'this'
+        ? detachOccurrence(db, existing, occurrenceDate, result.value)
+        : splitSeries(db, existing, occurrenceDate, target.ordinal, result.value);
+    if (saved === undefined) {
+      return reply
+        .code(409)
+        .send(errorBody('occurrence_not_found', 'That occurrence could not be changed.'));
     }
-    return updated;
+    return saved;
   });
 
   app.delete<{ Params: { id: string } }>('/api/events/:id', (request, reply) => {
-    const deleted = deleteEvent(db, request.params.id);
-    if (deleted === undefined) {
+    const existing = getEvent(db, request.params.id);
+    if (existing === undefined) {
       return reply.code(404).send(errorBody('event_not_found', 'That event does not exist.'));
     }
-    const { token, expiresAt } = undoStore.remember(deleted);
+    const query = request.query as Record<string, unknown>;
+    const scope = validateOccurrenceScope(query['scope'], query['occurrence']);
+    if (!scope.ok) {
+      return reply.code(400).send(errorBody('invalid_scope', scope.error));
+    }
+    let snapshot;
+    if (scope.value.scope === 'all') {
+      snapshot = captureDeleteSnapshot(db, existing.id);
+    } else if (existing.recurrence === null) {
+      return reply
+        .code(400)
+        .send(errorBody('invalid_scope', 'Occurrence scopes apply only to a series.'));
+    } else {
+      const occurrenceDate = scope.value.occurrenceDate as string;
+      const target = findOccurrenceTarget(db, existing, occurrenceDate);
+      if (target === undefined || (scope.value.scope === 'this' && target.excluded)) {
+        return reply
+          .code(400)
+          .send(errorBody('occurrence_not_found', 'That occurrence does not exist in the series.'));
+      }
+      snapshot =
+        scope.value.scope === 'this'
+          ? excludeOccurrence(db, existing.id, occurrenceDate)
+          : deleteFollowing(db, existing, occurrenceDate, target.ordinal);
+    }
+    if (snapshot === undefined) {
+      return reply.code(404).send(errorBody('event_not_found', 'That event does not exist.'));
+    }
+    const { token, expiresAt } = undoStore.remember(snapshot);
     return { undoToken: token, expiresAt };
   });
 
@@ -189,20 +279,23 @@ export function buildApp(db: Db, options: BuildAppOptions = {}): FastifyInstance
       }
       return reply.code(404).send(errorBody('undo_not_found', 'That undo is no longer available.'));
     }
-    if (!calendarExists(db, result.event.calendarId)) {
+    if (result.snapshot.kind === 'event' && !calendarExists(db, result.snapshot.event.calendarId)) {
       return reply
         .code(409)
         .send(errorBody('calendar_missing', 'The event’s calendar no longer exists.'));
     }
-    try {
-      return restoreEvent(db, result.event);
-    } catch {
+    const applied = applyUndo(db, result.snapshot);
+    if (!applied.ok) {
+      if (applied.reason === 'calendar_missing') {
+        return reply
+          .code(409)
+          .send(errorBody('calendar_missing', 'The event’s calendar no longer exists.'));
+      }
       return reply
         .code(409)
-        .send(
-          errorBody('undo_conflict', 'The event could not be restored because its id is in use.'),
-        );
+        .send(errorBody('undo_conflict', 'The event could not be restored because it changed.'));
     }
+    return applied.event;
   });
 
   registerWebApp(app, options.webDir);
