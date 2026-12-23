@@ -4,6 +4,7 @@ import { DateTime } from 'luxon';
 import {
   isValidIsoDate,
   type CalendarSummary,
+  type EventOccurrence,
   type EventRecord,
   type RecurrenceRule,
 } from '@roka/core';
@@ -46,7 +47,7 @@ export type EventDialogInitial =
       endUtc: string;
       timezone: string;
     }
-  | { mode: 'edit'; event: EventRecord };
+  | { mode: 'edit'; event: EventRecord; occurrence?: EventOccurrence | null };
 
 interface EventDialogProps {
   initial: EventDialogInitial | null;

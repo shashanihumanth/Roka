@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon';
-import type { Settings } from '@roka/core';
+import type { EventOccurrence, Settings } from '@roka/core';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const HOUR_HEIGHT = 70;
@@ -120,6 +120,33 @@ export function formatGmtOffset(now: DateTime): string {
     timeZoneName: 'shortOffset',
   }).formatToParts(now.toJSDate());
   return parts.find((part) => part.type === 'timeZoneName')?.value ?? '';
+}
+
+/** Formats a search result's occurrence for the result list. */
+export function formatSearchOccurrence(
+  occurrence: EventOccurrence,
+  timeZone: string,
+  timeFormat: Settings['timeFormat'],
+): string {
+  if (occurrence.kind === 'all_day') {
+    return new Intl.DateTimeFormat(undefined, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(DateTime.fromISO(occurrence.startDate, { zone: 'utc' }).toJSDate());
+  }
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: timeFormat === '12h',
+    timeZone,
+  }).format(DateTime.fromISO(occurrence.startUtc, { zone: 'utc' }).setZone(timeZone).toJSDate());
 }
 
 export function hourHeight(): number {
