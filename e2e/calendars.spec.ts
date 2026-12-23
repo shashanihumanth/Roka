@@ -26,7 +26,7 @@ async function createCalendar(
 ): Promise<CalendarSummary> {
   const response = await fetch(`${server.baseUrl}/api/calendars`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: server.baseUrl },
     body: JSON.stringify(body),
   });
   expect(response.status).toBe(201);
@@ -42,7 +42,7 @@ async function fetchCalendars(server: TestServer): Promise<CalendarSummary[]> {
 async function createEvent(server: TestServer, body: Record<string, unknown>): Promise<string> {
   const response = await fetch(`${server.baseUrl}/api/events`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: server.baseUrl },
     body: JSON.stringify(body),
   });
   expect(response.status).toBe(201);

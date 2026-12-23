@@ -32,7 +32,7 @@ async function freshDataDir(): Promise<string> {
 function postCalendar(server: TestServer, body: unknown): Promise<Response> {
   return fetch(`${server.baseUrl}/api/calendars`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: server.baseUrl },
     body: JSON.stringify(body),
   });
 }
@@ -40,7 +40,7 @@ function postCalendar(server: TestServer, body: unknown): Promise<Response> {
 function patchCalendar(server: TestServer, id: string, body: unknown): Promise<Response> {
   return fetch(`${server.baseUrl}/api/calendars/${encodeURIComponent(id)}`, {
     method: 'PATCH',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: server.baseUrl },
     body: JSON.stringify(body),
   });
 }
@@ -48,6 +48,7 @@ function patchCalendar(server: TestServer, id: string, body: unknown): Promise<R
 function deleteCalendar(server: TestServer, id: string): Promise<Response> {
   return fetch(`${server.baseUrl}/api/calendars/${encodeURIComponent(id)}`, {
     method: 'DELETE',
+    headers: { origin: server.baseUrl },
   });
 }
 
@@ -66,7 +67,7 @@ async function createCalendar(server: TestServer, body: unknown): Promise<Calend
 async function postEvent(server: TestServer, body: unknown): Promise<void> {
   const response = await fetch(`${server.baseUrl}/api/events`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: server.baseUrl },
     body: JSON.stringify(body),
   });
   expect(response.status).toBe(201);
