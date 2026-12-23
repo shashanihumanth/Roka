@@ -63,6 +63,24 @@ export type AllDayEventOccurrence = OccurrenceCommon & AllDayEventTiming;
 /** A single occurrence of an event, as listed by `GET /api/events`. */
 export type EventOccurrence = TimedEventOccurrence | AllDayEventOccurrence;
 
+/**
+ * A matching event returned by `GET /api/events/search`. A standalone event is
+ * returned once with its own occurrence; a series is returned once with its
+ * next upcoming occurrence, or with a null occurrence when none is upcoming.
+ */
+export interface EventSearchResult {
+  eventId: string;
+  calendarId: string;
+  calendarName: string;
+  title: string;
+  kind: EventKind;
+  isSeries: boolean;
+  location: string;
+  description: string;
+  occurrence: EventOccurrence | null;
+  upcoming: boolean;
+}
+
 /** Complete fields written when creating an event. */
 export type EventCreateFields = {
   calendarId: string;

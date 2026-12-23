@@ -7,6 +7,7 @@ import {
   type EventCreateFields,
   type EventOccurrence,
   type EventRecord,
+  type EventSearchResult,
   type EventTiming,
   type EventUpdateFields,
   type RecurrenceEnd,
@@ -69,6 +70,18 @@ SELECT ${SELECT_EVENT_COLUMNS}
 FROM events
 WHERE recurrence_frequency IS NOT NULL
 ORDER BY id`;
+
+const SELECT_SEARCH_ROWS = `
+SELECT e.id, e.calendar_id, e.uid, e.title, e.description, e.location, e.kind,
+  e.start_utc, e.end_utc, e.timezone, e.start_date, e.end_date,
+  e.recurrence_frequency, e.recurrence_interval, e.recurrence_weekdays,
+  e.recurrence_end_kind, e.recurrence_end_date, e.recurrence_count,
+  c.name AS calendar_name
+FROM events e
+JOIN calendars c ON c.id = e.calendar_id
+ORDER BY e.id`;
+
+const MAX_SEARCH_DATE = '9999-12-31';
 
 const RECURRENCE_FREQUENCIES: readonly RecurrenceFrequency[] = [
   'daily',
@@ -364,6 +377,191 @@ export function listOccurrences(
       left.eventId.localeCompare(right.eventId),
   );
   return occurrences;
+}
+
+interface SearchRow extends EventRow {
+  calendar_name: string;
+}
+
+function occurrenceStartMs(occurrence: EventOccurrence, displayTimezone: string): number {
+  if (occurrence.kind === 'timed') {
+    return DateTime.fromISO(occurrence.startUtc, { zone: 'utc' }).toMillis();
+  }
+  return DateTime.fromISO(occurrence.startDate, { zone: displayTimezone })
+    .startOf('day')
+    .toMillis();
+}
+
+function isOccurrenceUpcoming(
+  occurrence: EventOccurrence,
+  displayTimezone: string,
+  now: DateTime,
+): boolean {
+  if (occurrence.kind === 'timed') {
+    return DateTime.fromISO(occurrence.endUtc, { zone: 'utc' }).toMillis() > now.toMillis();
+  }
+  const today = now.setZone(displayTimezone).toISODate() ?? '';
+  return occurrence.endDate > today;
+}
+
+function searchHorizon(fromDate: string, rule: RecurrenceRule): string {
+  const from = DateTime.fromISO(fromDate, { zone: 'utc' });
+  let candidate: DateTime;
+  switch (rule.frequency) {
+    case 'daily':
+      candidate = from.plus({ days: rule.interval + 2 });
+      break;
+    case 'weekly':
+      candidate = from.plus({ days: rule.interval * 7 + 14 });
+      break;
+    case 'monthly':
+      candidate = from.plus({ months: rule.interval * 12 + 24 });
+      break;
+    case 'yearly':
+      candidate = from.plus({ years: rule.interval * 4 + 8 });
+      break;
+  }
+  const date = candidate.toISODate();
+  if (date === null || date > MAX_SEARCH_DATE) {
+    return MAX_SEARCH_DATE;
+  }
+  return date;
+}
+
+function nextSeriesOccurrence(
+  record: EventRecord,
+  rule: RecurrenceRule,
+  displayTimezone: string,
+  now: DateTime,
+): EventOccurrence | null {
+  const seriesStart = seriesStartDate(record);
+  const startDay = DateTime.fromISO(seriesStart, { zone: 'utc' }).startOf('day');
+
+  if (record.kind === 'timed') {
+    const durationMs = Math.max(
+      0,
+      DateTime.fromISO(record.endUtc, { zone: 'utc' }).toMillis() -
+        DateTime.fromISO(record.startUtc, { zone: 'utc' }).toMillis(),
+    );
+    const fromDate = DateTime.fromMillis(now.toMillis() - durationMs, { zone: record.timezone })
+      .minus({ days: 1 })
+      .toISODate();
+    if (fromDate === null) {
+      return null;
+    }
+    const searchFrom = fromDate < seriesStart ? seriesStart : fromDate;
+    const searchTo = searchHorizon(searchFrom, rule);
+    for (const occurrenceDate of generateRecurrenceDates(rule, seriesStart, searchFrom, searchTo)) {
+      const timing = resolveSeriesOccurrence(record, occurrenceDate.date);
+      if (timing.kind !== 'timed') {
+        continue;
+      }
+      if (DateTime.fromISO(timing.endUtc, { zone: 'utc' }).toMillis() > now.toMillis()) {
+        return occurrenceFromRecord(record, timing);
+      }
+    }
+    return null;
+  }
+
+  const today = now.setZone(displayTimezone).toISODate();
+  if (today === null) {
+    return null;
+  }
+  const seriesEnd = DateTime.fromISO(record.endDate, { zone: 'utc' });
+  const daySpan = Math.max(1, Math.round(seriesEnd.diff(startDay, 'days').days));
+  const fromDate = DateTime.fromISO(today, { zone: 'utc' }).minus({ days: daySpan }).toISODate();
+  if (fromDate === null) {
+    return null;
+  }
+  const searchFrom = fromDate < seriesStart ? seriesStart : fromDate;
+  const searchTo = searchHorizon(searchFrom, rule);
+  for (const occurrenceDate of generateRecurrenceDates(rule, seriesStart, searchFrom, searchTo)) {
+    const timing = resolveSeriesOccurrence(record, occurrenceDate.date);
+    if (timing.kind !== 'all_day') {
+      continue;
+    }
+    if (timing.endDate > today) {
+      return occurrenceFromRecord(record, timing);
+    }
+  }
+  return null;
+}
+
+function compareSearchResults(
+  left: EventSearchResult,
+  right: EventSearchResult,
+  displayTimezone: string,
+): number {
+  if (left.upcoming !== right.upcoming) {
+    return left.upcoming ? -1 : 1;
+  }
+  const leftMs =
+    left.occurrence === null ? null : occurrenceStartMs(left.occurrence, displayTimezone);
+  const rightMs =
+    right.occurrence === null ? null : occurrenceStartMs(right.occurrence, displayTimezone);
+  if (leftMs !== null && rightMs !== null && leftMs !== rightMs) {
+    return left.upcoming ? leftMs - rightMs : rightMs - leftMs;
+  }
+  if (leftMs === null && rightMs !== null) {
+    return 1;
+  }
+  if (leftMs !== null && rightMs === null) {
+    return -1;
+  }
+  return left.title.localeCompare(right.title) || left.eventId.localeCompare(right.eventId);
+}
+
+/**
+ * Searches titles, locations, and descriptions of every stored event and
+ * series across all calendars, including hidden ones. A series appears once,
+ * with its next upcoming occurrence. Upcoming results come first in ascending
+ * occurrence order, followed by results with no upcoming occurrence.
+ */
+export function searchEvents(
+  db: Db,
+  query: string,
+  displayTimezone: string,
+  now: DateTime = DateTime.now(),
+): EventSearchResult[] {
+  const needle = query.trim().toLowerCase();
+  if (needle.length === 0) {
+    return [];
+  }
+
+  const rows = db.prepare<[], SearchRow>(SELECT_SEARCH_ROWS).all();
+  const results: EventSearchResult[] = [];
+  for (const row of rows) {
+    const fields = [row.title, row.location, row.description];
+    if (!fields.some((field) => field.toLowerCase().includes(needle))) {
+      continue;
+    }
+    const record = mapRow(row);
+    const rule = record.recurrence;
+    const base = {
+      eventId: record.id,
+      calendarId: record.calendarId,
+      calendarName: row.calendar_name,
+      title: record.title,
+      kind: record.kind,
+      isSeries: rule !== null,
+      location: record.location,
+      description: record.description,
+    };
+    if (rule === null) {
+      const occurrence = occurrenceFromRecord(record, timingOf(record));
+      results.push({
+        ...base,
+        occurrence,
+        upcoming: isOccurrenceUpcoming(occurrence, displayTimezone, now),
+      });
+      continue;
+    }
+    const occurrence = nextSeriesOccurrence(record, rule, displayTimezone, now);
+    results.push({ ...base, occurrence, upcoming: occurrence !== null });
+  }
+
+  results.sort((left, right) => compareSearchResults(left, right, displayTimezone));
+  return results;
 }
 
 export function createEvent(db: Db, fields: EventCreateFields): EventRecord {
