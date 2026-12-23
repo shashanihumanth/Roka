@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { DateTime } from 'luxon';
 import {
@@ -18,6 +18,7 @@ import {
   type EventWriteInput,
 } from '../lib/api';
 import { Button } from './ui/Button';
+import { OccurrenceScopePrompt } from './OccurrenceScopePrompt';
 
 const DATETIME_FORMAT = "yyyy-MM-dd'T'HH:mm";
 
@@ -482,15 +483,6 @@ function followingPatch(
   return patch;
 }
 
-function detachedCountNote(count: number): string | null {
-  if (count <= 0) {
-    return null;
-  }
-  return count === 1
-    ? '1 detached event is not affected.'
-    : `${count} detached events are not affected.`;
-}
-
 export function EventDialog({
   initial,
   opener,
@@ -512,7 +504,9 @@ export function EventDialog({
       target.focus();
       return;
     }
-    document.querySelector<HTMLElement>('[aria-label="Week time grid"]')?.focus();
+    document
+      .querySelector<HTMLElement>('[aria-label="Week time grid"], [aria-label="Day time grid"]')
+      ?.focus();
   };
 
   return (
@@ -578,12 +572,6 @@ function EventDialogForm({
   const isEdit = initial.mode === 'edit';
   const isSeriesEdit = isEdit && initial.mode === 'edit' && initial.event.isSeries;
   const occurrenceDate = baseline.start.slice(0, 10);
-
-  useEffect(() => {
-    if (scopePrompt !== null) {
-      window.requestAnimationFrame(() => document.getElementById('scope-this')?.focus());
-    }
-  }, [scopePrompt]);
 
   const update = (patch: Partial<FormValues>) => {
     setValues((current) => ({ ...current, ...patch }));
@@ -772,81 +760,31 @@ function EventDialogForm({
 
   if (scopePrompt !== null) {
     const count = initial.mode === 'edit' ? initial.event.detachedEventCount : 0;
-    const note = detachedCountNote(count);
     return (
-      <>
-        <Dialog.Title className="dialog-content__title">
-          {scopePrompt === 'save' ? 'Apply changes to repeating events' : 'Delete repeating event'}
-        </Dialog.Title>
-        <Dialog.Description className="sr-only">
-          {scopePrompt === 'save'
+      <OccurrenceScopePrompt
+        title={
+          scopePrompt === 'save' ? 'Apply changes to repeating events' : 'Delete repeating event'
+        }
+        description={
+          scopePrompt === 'save'
             ? 'Choose which occurrences of this series should change.'
-            : 'Choose which occurrences of this series should be deleted.'}
-        </Dialog.Description>
-        <div className="scope-prompt">
-          <p className="scope-prompt__question">
-            {scopePrompt === 'save'
-              ? 'Which events should change?'
-              : 'Which events should be deleted?'}
-          </p>
-          <div className="scope-prompt__options">
-            <Button
-              id="scope-this"
-              variant="secondary"
-              className="scope-prompt__option"
-              disabled={pending}
-              onClick={() => {
-                if (scopePrompt === 'save') {
-                  void saveForScope('this');
-                } else {
-                  void deleteForScope('this');
-                }
-              }}
-            >
-              This event
-            </Button>
-            <Button
-              variant="secondary"
-              className="scope-prompt__option"
-              disabled={pending}
-              onClick={() => {
-                if (scopePrompt === 'save') {
-                  void saveForScope('following');
-                } else {
-                  void deleteForScope('following');
-                }
-              }}
-            >
-              This and following events
-            </Button>
-            <Button
-              variant="secondary"
-              className="scope-prompt__option"
-              disabled={pending}
-              onClick={() => {
-                if (scopePrompt === 'save') {
-                  void saveForScope('all');
-                } else {
-                  void deleteForScope('all');
-                }
-              }}
-            >
-              All events
-            </Button>
-          </div>
-          {note === null ? null : <p className="scope-prompt__note">{note}</p>}
-          {formError === null ? null : (
-            <p className="form__alert" role="alert">
-              {formError}
-            </p>
-          )}
-          <div className="form__footer form__footer--end">
-            <Button variant="secondary" disabled={pending} onClick={cancelScopePrompt}>
-              Cancel
-            </Button>
-          </div>
-        </div>
-      </>
+            : 'Choose which occurrences of this series should be deleted.'
+        }
+        question={
+          scopePrompt === 'save' ? 'Which events should change?' : 'Which events should be deleted?'
+        }
+        detachedCount={count}
+        pending={pending}
+        error={formError}
+        onSelect={(scope) => {
+          if (scopePrompt === 'save') {
+            void saveForScope(scope);
+          } else {
+            void deleteForScope(scope);
+          }
+        }}
+        onCancel={cancelScopePrompt}
+      />
     );
   }
 

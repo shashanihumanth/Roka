@@ -430,6 +430,11 @@
   flex-direction: column;
 }
 
+.week-view--dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
 .week-scroll {
   flex: 1;
   min-height: 0;
@@ -749,6 +754,75 @@
   --event-fill: var(--color-event-violet-fill);
   --event-ink: var(--color-event-violet-ink);
   --event-edge: var(--color-event-violet-edge);
+}
+
+.event-block:focus-visible {
+  z-index: 5;
+}
+
+.event-resize-handle {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 7px;
+  cursor: ns-resize;
+}
+
+.event-resize-handle--start {
+  top: 0;
+}
+
+.event-resize-handle--end {
+  bottom: 0;
+}
+
+.event-resize-handle::after {
+  position: absolute;
+  left: 50%;
+  width: 18px;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--event-edge, var(--color-calendar-blue));
+  content: '';
+  opacity: 0;
+  transform: translateX(-50%);
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.event-resize-handle--start::after {
+  top: 2px;
+}
+
+.event-resize-handle--end::after {
+  bottom: 2px;
+}
+
+.event-block:hover .event-resize-handle::after,
+.event-block:focus-visible .event-resize-handle::after {
+  opacity: 0.9;
+}
+
+.drag-preview {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  padding: 4px 7px;
+  overflow: hidden;
+  border: 1.5px dashed var(--color-accent);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft);
+  color: var(--color-ink);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+.drag-preview__time {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* All-day row */
