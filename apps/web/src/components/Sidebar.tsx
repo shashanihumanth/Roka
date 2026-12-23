@@ -12,6 +12,7 @@ interface SidebarProps {
   displayTimezone: string;
   weekStart: WeekStart;
   onSelectDate: (day: DateTime) => void;
+  onAnnounce: (message: string) => void;
 }
 
 export function Sidebar({
@@ -22,6 +23,7 @@ export function Sidebar({
   displayTimezone,
   weekStart,
   onSelectDate,
+  onAnnounce,
 }: SidebarProps) {
   return (
     <aside className="sidebar" aria-label="Calendars and navigation">
@@ -31,7 +33,7 @@ export function Sidebar({
         weekStart={weekStart}
         onSelectDate={onSelectDate}
       />
-      <CalendarList calendars={calendars} />
+      <CalendarList calendars={calendars} onAnnounce={onAnnounce} />
       <div className="sidebar__spacer" />
       <footer className="sidebar__footer">
         <div className="sidebar__footer-row sidebar__footer-row--strong">

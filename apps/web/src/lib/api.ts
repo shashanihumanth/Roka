@@ -1,4 +1,6 @@
 import type {
+  CalendarCreateFields,
+  CalendarPatch,
   CalendarSummary,
   EventOccurrence,
   EventRecord,
@@ -78,6 +80,35 @@ export async function loadSettings(): Promise<Settings> {
 export async function fetchCalendars(): Promise<CalendarSummary[]> {
   const response = await request('/api/calendars');
   return readJson<CalendarSummary[]>(response);
+}
+
+export async function createCalendar(input: CalendarCreateFields): Promise<CalendarSummary> {
+  const response = await request('/api/calendars', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return readJson<CalendarSummary>(response);
+}
+
+export async function updateCalendar(id: string, patch: CalendarPatch): Promise<CalendarSummary> {
+  const response = await request(`/api/calendars/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+  return readJson<CalendarSummary>(response);
+}
+
+export interface DeleteCalendarResult {
+  removedEvents: number;
+}
+
+export async function deleteCalendar(id: string): Promise<DeleteCalendarResult> {
+  const response = await request(`/api/calendars/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  return readJson<DeleteCalendarResult>(response);
 }
 
 /** The fields the event dialog sends when creating or updating an event. */

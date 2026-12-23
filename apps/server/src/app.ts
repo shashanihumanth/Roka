@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import {
+  validateCalendarCreate,
+  validateCalendarPatch,
   validateDateRange,
   validateEventCreate,
   validateEventUpdate,
@@ -10,7 +12,13 @@ import {
   type HealthResponse,
 } from '@roka/core';
 import type { BackupScheduler } from './backup.js';
-import { calendarExists, listCalendars } from './calendars.js';
+import {
+  calendarExists,
+  createCalendar,
+  deleteCalendar,
+  listCalendars,
+  updateCalendar,
+} from './calendars.js';
 import { getSchemaVersion, type Db } from './db.js';
 import {
   createEvent,
@@ -70,6 +78,44 @@ export function buildApp(db: Db, options: BuildAppOptions = {}): FastifyInstance
   });
 
   app.get('/api/calendars', () => listCalendars(db));
+
+  app.post('/api/calendars', (request, reply) => {
+    const result = validateCalendarCreate(request.body);
+    if (!result.ok) {
+      return reply.code(400).send(errorBody('invalid_calendar', result.error));
+    }
+    return reply.code(201).send(createCalendar(db, result.value));
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/calendars/:id', (request, reply) => {
+    const result = validateCalendarPatch(request.body);
+    if (!result.ok) {
+      return reply.code(400).send(errorBody('invalid_calendar', result.error));
+    }
+    const updated = updateCalendar(db, request.params.id, result.value);
+    if (updated === undefined) {
+      return reply.code(404).send(errorBody('calendar_not_found', 'That calendar does not exist.'));
+    }
+    return updated;
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/calendars/:id', (request, reply) => {
+    const result = deleteCalendar(db, request.params.id);
+    if (!result.ok) {
+      if (result.reason === 'last_calendar') {
+        return reply
+          .code(409)
+          .send(
+            errorBody(
+              'last_calendar',
+              'Roka needs at least one calendar. Create another calendar before deleting this one.',
+            ),
+          );
+      }
+      return reply.code(404).send(errorBody('calendar_not_found', 'That calendar does not exist.'));
+    }
+    return { removedEvents: result.removedEvents };
+  });
 
   app.get('/api/events', (request, reply) => {
     const query = request.query as Record<string, unknown>;

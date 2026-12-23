@@ -339,14 +339,14 @@ function EventDialogForm({
           : 'Add a timed or all-day event to your calendar.'}
       </Dialog.Description>
 
-      <form className="event-form" noValidate onSubmit={(event) => void handleSubmit(event)}>
-        <div className="event-form__field">
-          <label className="event-form__label" htmlFor="event-title">
+      <form className="form" noValidate onSubmit={(event) => void handleSubmit(event)}>
+        <div className="form__field">
+          <label className="form__label" htmlFor="event-title">
             Title
           </label>
           <input
             id="event-title"
-            className="event-form__input"
+            className="form__input"
             type="text"
             value={values.title}
             placeholder="Add title"
@@ -355,8 +355,8 @@ function EventDialogForm({
           />
         </div>
 
-        <div className="event-form__switch-row">
-          <span className="event-form__label" id="event-all-day-label">
+        <div className="form__switch-row">
+          <span className="form__label" id="event-all-day-label">
             All day
           </span>
           <button
@@ -372,14 +372,14 @@ function EventDialogForm({
           </button>
         </div>
 
-        <div className="event-form__dates">
-          <div className="event-form__field">
-            <label className="event-form__label" htmlFor="event-start">
+        <div className="form__dates">
+          <div className="form__field">
+            <label className="form__label" htmlFor="event-start">
               Start
             </label>
             <input
               id="event-start"
-              className="event-form__input"
+              className="form__input"
               type={values.allDay ? 'date' : 'datetime-local'}
               value={values.start}
               aria-invalid={fieldErrors.start !== undefined}
@@ -387,18 +387,18 @@ function EventDialogForm({
               onChange={(event) => update({ start: event.target.value })}
             />
             {fieldErrors.start === undefined ? null : (
-              <p id="event-start-error" className="event-form__error" role="alert">
+              <p id="event-start-error" className="form__error" role="alert">
                 {fieldErrors.start}
               </p>
             )}
           </div>
-          <div className="event-form__field">
-            <label className="event-form__label" htmlFor="event-end">
+          <div className="form__field">
+            <label className="form__label" htmlFor="event-end">
               End
             </label>
             <input
               id="event-end"
-              className="event-form__input"
+              className="form__input"
               type={values.allDay ? 'date' : 'datetime-local'}
               value={values.end}
               aria-invalid={fieldErrors.end !== undefined}
@@ -406,7 +406,7 @@ function EventDialogForm({
               onChange={(event) => update({ end: event.target.value })}
             />
             {fieldErrors.end === undefined ? null : (
-              <p id="event-end-error" className="event-form__error" role="alert">
+              <p id="event-end-error" className="form__error" role="alert">
                 {fieldErrors.end}
               </p>
             )}
@@ -414,16 +414,16 @@ function EventDialogForm({
         </div>
 
         {!values.allDay && values.timezone !== displayTimezone ? (
-          <p className="event-form__hint">Times are in {values.timezone}, the event time zone.</p>
+          <p className="form__hint">Times are in {values.timezone}, the event time zone.</p>
         ) : null}
 
-        <div className="event-form__field">
-          <label className="event-form__label" htmlFor="event-calendar">
+        <div className="form__field">
+          <label className="form__label" htmlFor="event-calendar">
             Calendar
           </label>
           <select
             id="event-calendar"
-            className="event-form__input event-form__select"
+            className="form__input form__select"
             value={values.calendarId}
             aria-invalid={fieldErrors.calendarId !== undefined}
             aria-describedby={
@@ -438,19 +438,19 @@ function EventDialogForm({
             ))}
           </select>
           {fieldErrors.calendarId === undefined ? null : (
-            <p id="event-calendar-error" className="event-form__error" role="alert">
+            <p id="event-calendar-error" className="form__error" role="alert">
               {fieldErrors.calendarId}
             </p>
           )}
         </div>
 
-        <div className="event-form__field">
-          <label className="event-form__label" htmlFor="event-location">
+        <div className="form__field">
+          <label className="form__label" htmlFor="event-location">
             Location
           </label>
           <input
             id="event-location"
-            className="event-form__input"
+            className="form__input"
             type="text"
             value={values.location}
             placeholder="Add location"
@@ -459,13 +459,13 @@ function EventDialogForm({
           />
         </div>
 
-        <div className="event-form__field">
-          <label className="event-form__label" htmlFor="event-description">
+        <div className="form__field">
+          <label className="form__label" htmlFor="event-description">
             Description
           </label>
           <textarea
             id="event-description"
-            className="event-form__input event-form__textarea"
+            className="form__input form__textarea"
             value={values.description}
             placeholder="Add description"
             rows={3}
@@ -474,15 +474,15 @@ function EventDialogForm({
         </div>
 
         {formError === null ? null : (
-          <p className="event-form__alert" role="alert">
+          <p className="form__alert" role="alert">
             {formError}
           </p>
         )}
 
-        <div className="event-form__footer">
+        <div className="form__footer">
           <Button
             variant="secondary"
-            className="event-form__delete"
+            className="form__delete"
             disabled={!isEdit || pending}
             onClick={(event) => {
               event.preventDefault();
@@ -491,7 +491,7 @@ function EventDialogForm({
           >
             Delete
           </Button>
-          <div className="event-form__actions">
+          <div className="form__actions">
             <Button variant="secondary" disabled={pending} onClick={onCancel}>
               Cancel
             </Button>

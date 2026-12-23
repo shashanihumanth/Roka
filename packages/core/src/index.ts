@@ -1,4 +1,5 @@
 import { isValidTimeZone } from './timezone.js';
+export * from './calendars.js';
 export * from './events.js';
 export { isValidTimeZone } from './timezone.js';
 
@@ -25,10 +26,6 @@ export type TimeFormat = (typeof TIME_FORMATS)[number];
 export const CALENDAR_VIEWS = ['day', 'week', 'month', 'agenda'] as const;
 export type CalendarView = (typeof CALENDAR_VIEWS)[number];
 
-/** Colour tokens available to calendars. */
-export const CALENDAR_COLOR_TOKENS = ['blue', 'green', 'amber', 'violet'] as const;
-export type CalendarColorToken = (typeof CALENDAR_COLOR_TOKENS)[number];
-
 /** The single settings row for this Roka installation. */
 export interface Settings {
   displayTimezone: string | null;
@@ -43,15 +40,6 @@ export interface SettingsPatch {
   weekStart?: WeekStart;
   timeFormat?: TimeFormat;
   defaultView?: CalendarView;
-}
-
-/** A calendar as listed by `GET /api/calendars`. */
-export interface CalendarSummary {
-  id: string;
-  name: string;
-  color: CalendarColorToken;
-  visible: boolean;
-  eventCount: number;
 }
 
 /** The first-run settings: Monday week start, 24-hour clock, Week view, unset timezone. */

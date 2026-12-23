@@ -251,6 +251,7 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
           displayTimezone={timeZone}
           weekStart={settings.weekStart}
           onSelectDate={goToDate}
+          onAnnounce={setAnnouncement}
         />
         <main className="main" id="calendar-main">
           <Toolbar
