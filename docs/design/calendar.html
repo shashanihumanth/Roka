@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440, initial-scale=1">
+<title>Roka — The usual</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{width:1440px;height:900px;overflow:hidden;background:#fff;color:#111827;font:13px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+.top{height:60px;background:#fff;border-bottom:1px solid #E5E7EB;display:flex;align-items:center;gap:20px;padding:0 22px}
+.brand{font-weight:700;font-size:20px;letter-spacing:-.02em}
+.search{margin-left:28px;width:340px;height:36px;border:1px solid #E5E7EB;background:#F3F4F6;border-radius:8px;display:flex;align-items:center;gap:9px;padding:0 12px;color:#6B7280;font-size:12.5px}
+.grow{flex:1}
+.new{background:#2563EB;border:0;color:#fff;font-weight:600;font-size:13px;padding:9px 16px;border-radius:8px;display:flex;align-items:center;gap:6px}
+.icon{width:36px;height:36px;border-radius:8px;display:grid;place-items:center;color:#6B7280}
+.layout{display:flex;height:840px}
+.side{width:272px;background:#F9FAFB;border-right:1px solid #E5E7EB;padding:18px 16px 14px;display:flex;flex-direction:column;flex:none}
+.side h2{font-size:15px;font-weight:600;margin:0;display:flex;align-items:center;justify-content:space-between}
+.side h2 span{font-weight:500;color:#9CA3AF;font-size:13px;letter-spacing:.04em}
+.mini{display:grid;grid-template-columns:repeat(7,1fr);gap:2px 0;margin:12px 0 22px;text-align:center}
+.mini .dow{font-size:10px;font-weight:600;letter-spacing:.08em;color:#9CA3AF;text-transform:uppercase;padding-bottom:6px}
+.mini .day{font-size:11.5px;font-weight:500;padding:5px 0;color:#374151}
+.mini .out{color:#D1D5DB}
+.mini .today{background:#2563EB;color:#fff;font-weight:600;border-radius:50%;margin:0 auto;width:24px;height:24px;line-height:24px;padding:0}
+.calhead{display:flex;justify-content:space-between;align-items:center;margin:0 0 8px;font-size:10.5px;letter-spacing:.1em;font-weight:600;color:#9CA3AF}
+.cal{display:flex;align-items:center;gap:9px;padding:5px 0;font-size:13px;font-weight:500;color:#374151}
+.cal .dot{width:11px;height:11px;flex:none;border-radius:3px}
+.cal .eye{margin-left:auto;font-size:11px;color:#9CA3AF}
+.cal.off{color:#9CA3AF}
+.cal.off .dot{background:#fff!important;border:1px solid #D1D5DB}
+.spacer{flex:1}
+.foot{border-top:1px solid #E5E7EB;padding-top:12px;display:flex;flex-direction:column;gap:9px;font-size:12px;color:#6B7280}
+.foot div{display:flex;justify-content:space-between}
+.foot b{font-weight:600;color:#374151}
+.main{flex:1;min-width:0;background:#fff;display:flex;flex-direction:column}
+.bar{height:56px;border-bottom:1px solid #E5E7EB;display:flex;align-items:center;gap:10px;padding:0 22px;flex:none}
+.todaybtn{height:32px;padding:0 13px;border:1px solid #D1D5DB;background:#fff;border-radius:8px;font-size:12px;font-weight:600}
+.arrows{display:flex;gap:6px;font-size:18px;line-height:1;color:#6B7280}
+.range{font-size:19px;font-weight:600;letter-spacing:-.01em;margin-left:4px}
+.tabs{margin-left:auto;display:flex;background:#F3F4F6;border-radius:8px;padding:3px}
+.tabs span{font-size:12px;font-weight:600;padding:6px 13px;border-radius:6px;color:#6B7280}
+.tabs .on{background:#fff;color:#111827;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.weekhead{display:grid;grid-template-columns:64px repeat(7,1fr);border-bottom:1px solid #E5E7EB;flex:none}
+.weekhead .corner{border-right:1px solid #E5E7EB}
+.dh{padding:10px 10px 8px;border-left:1px solid #F3F4F6;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dh .name{font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#9CA3AF}
+.dh .num{font-size:23px;font-weight:600;letter-spacing:-.02em;width:36px;height:36px;display:grid;place-items:center;border-radius:50%}
+.dh.today .num{background:#2563EB;color:#fff}
+.dh.today .name{color:#2563EB}
+.allday{display:grid;grid-template-columns:64px repeat(7,1fr);height:36px;border-bottom:1px solid #E5E7EB;align-items:center;flex:none}
+.adlabel{grid-column:1;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#9CA3AF;text-align:right;padding-right:8px;font-weight:600}
+.adspan{grid-column:5 / span 4;background:#FEF3C7;color:#92400E;font-size:11.5px;font-weight:600;padding:5px 10px;margin:4px 5px;border-radius:6px;white-space:nowrap;overflow:hidden}
+.grid{position:relative;flex:1;display:grid;grid-template-columns:64px repeat(7,1fr);overflow:hidden}
+.times{position:relative;border-right:1px solid #E5E7EB}
+.times span{position:absolute;right:8px;transform:translateY(-50%);font-size:10px;font-weight:500;color:#9CA3AF;letter-spacing:.01em}
+.col{position:relative;border-left:1px solid #F3F4F6;background:repeating-linear-gradient(to bottom,transparent 0,transparent 69px,#F3F4F6 69px,#F3F4F6 70px)}
+.col.tint{background-color:#FAFBFF;background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 69px,#EDF1FA 69px,#EDF1FA 70px)}
+.ev{position:absolute;left:4px;right:4px;border-radius:6px;padding:5px 7px 4px;overflow:hidden;line-height:1.2}
+.ev b{display:block;font-size:11.5px;font-weight:600;letter-spacing:-.005em}
+.ev small{display:block;font-size:10px;font-weight:500;opacity:.8;margin-top:1px}
+.ev.short{padding:4px 7px 2px}
+.ev.short b{font-size:11px}.ev.short small{font-size:9px;margin-top:0}
+.ev.personal{background:#E8F0FE;color:#1D4ED8;border-left:3px solid #2563EB}
+.ev.work{background:#E7F6EC;color:#166534;border-left:3px solid #16A34A}
+.ev.family{background:#FEF3C7;color:#92400E;border-left:3px solid #D97706}
+.ev.health{background:#F3E8FF;color:#6D28D9;border-left:3px solid #7C3AED}
+.ev.half-l{right:calc(50% + 2px)}
+.ev.half-r{left:calc(50% + 2px)}
+.now{position:absolute;left:64px;right:0;height:1.5px;background:#2563EB;z-index:8;pointer-events:none}
+.now:before{content:"";position:absolute;left:-6px;top:-5px;width:12px;height:12px;border-radius:50%;background:#2563EB;box-shadow:0 0 0 2px #fff}
+.nowlabel{position:absolute;left:-64px;top:-10px;background:#2563EB;color:#fff;font-size:9.5px;font-weight:600;padding:2px 5px;border-radius:4px;letter-spacing:.01em}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">Roka</div>
+  <div class="search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Search events</div>
+  <div class="grow"></div>
+  <button class="new">+ New event</button>
+  <div class="icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg></div>
+</header>
+<div class="layout">
+  <aside class="side">
+    <h2>December 2026 <span>‹ ›</span></h2>
+    <div class="mini">
+      <span class="dow">M</span><span class="dow">T</span><span class="dow">W</span><span class="dow">T</span><span class="dow">F</span><span class="dow">S</span><span class="dow">S</span>
+      <span class="day out">30</span><span class="day">1</span><span class="day">2</span><span class="day">3</span><span class="day">4</span><span class="day">5</span><span class="day">6</span>
+      <span class="day">7</span><span class="day">8</span><span class="day">9</span><span class="day">10</span><span class="day">11</span><span class="day">12</span><span class="day">13</span>
+      <span class="day">14</span><span class="day">15</span><span class="day">16</span><span class="day">17</span><span class="day">18</span><span class="day">19</span><span class="day">20</span>
+      <span class="day">21</span><span class="day">22</span><span class="day today">23</span><span class="day">24</span><span class="day">25</span><span class="day">26</span><span class="day">27</span>
+      <span class="day">28</span><span class="day">29</span><span class="day">30</span><span class="day">31</span><span class="day out">1</span><span class="day out">2</span><span class="day out">3</span>
+    </div>
+    <div class="calhead"><span>CALENDARS</span><span>+</span></div>
+    <div class="cal"><span class="dot" style="background:#2563EB"></span>Personal<span class="eye">◉</span></div>
+    <div class="cal"><span class="dot" style="background:#16A34A"></span>Work<span class="eye">◉</span></div>
+    <div class="cal"><span class="dot" style="background:#D97706"></span>Family<span class="eye">◉</span></div>
+    <div class="cal"><span class="dot" style="background:#7C3AED"></span>Health<span class="eye">◉</span></div>
+    <div class="cal off"><span class="dot"></span>Travel<span class="eye">○</span></div>
+    <div class="spacer"></div>
+    <div class="foot"><div><b>Import .ics</b><b>Export</b></div><div><span>Asia/Kolkata</span><span>GMT+5:30</span></div><div><span>Settings</span><span>About</span></div></div>
+  </aside>
+  <main class="main">
+    <div class="bar">
+      <button class="todaybtn">Today</button><div class="arrows">‹ ›</div><div class="range">Dec 21 – 27, 2026</div>
+      <div class="tabs"><span>Day</span><span class="on">Week</span><span>Month</span><span>Agenda</span></div>
+    </div>
+    <div class="weekhead">
+      <div class="corner"></div>
+      <div class="dh"><span class="name">Mon</span><span class="num">21</span></div>
+      <div class="dh"><span class="name">Tue</span><span class="num">22</span></div>
+      <div class="dh today"><span class="name">Wed</span><span class="num">23</span></div>
+      <div class="dh"><span class="name">Thu</span><span class="num">24</span></div>
+      <div class="dh"><span class="name">Fri</span><span class="num">25</span></div>
+      <div class="dh"><span class="name">Sat</span><span class="num">26</span></div>
+      <div class="dh"><span class="name">Sun</span><span class="num">27</span></div>
+    </div>
+    <div class="allday"><div class="adlabel">All day</div><div class="adspan">Winter break</div></div>
+    <div class="grid">
+      <div class="times">
+        <span style="top:2px;transform:none">08:00</span><span style="top:70px">09:00</span><span style="top:140px">10:00</span><span style="top:210px">11:00</span><span style="top:280px">12:00</span><span style="top:350px">13:00</span><span style="top:420px">14:00</span><span style="top:490px">15:00</span><span style="top:560px">16:00</span><span style="top:630px">17:00</span>
+      </div>
+      <div class="col">
+        <div class="ev personal" style="top:70px;height:68px"><b>Weekly planning</b><small>09:00–10:00</small></div>
+        <div class="ev personal" style="top:350px;height:68px"><b>Grocery run</b><small>13:00–14:00</small></div>
+        <div class="ev health" style="top:630px;height:68px"><b>Yoga</b><small>17:00–18:00</small></div>
+      </div>
+      <div class="col">
+        <div class="ev work" style="top:140px;height:103px"><b>Design review</b><small>10:00–11:30</small></div>
+        <div class="ev personal" style="top:315px;height:68px"><b>Lunch with Ravi</b><small>12:30–13:30</small></div>
+        <div class="ev health" style="top:490px;height:68px"><b>Dentist</b><small>15:00–16:00</small></div>
+      </div>
+      <div class="col tint">
+        <div class="ev work short" style="top:70px;height:33px"><b>Standup</b><small>09:00–09:30</small></div>
+        <div class="ev work" style="top:210px;height:103px"><b>Deep work: Roka v1</b><small>11:00–12:30</small></div>
+        <div class="ev personal half-l" style="top:420px;height:68px"><b>Call Priya</b><small>14:00–15:00</small></div>
+        <div class="ev work half-r" style="top:420px;height:68px"><b>1:1 Arjun</b><small>14:00–15:00</small></div>
+        <div class="ev health short" style="top:665px;height:33px"><b>Evening walk</b><small>17:30–18:00</small></div>
+      </div>
+      <div class="col">
+        <div class="ev personal" style="top:210px;height:68px"><b>Gift shopping</b><small>11:00–12:00</small></div>
+      </div>
+      <div class="col">
+        <div class="ev family" style="top:315px;height:138px"><b>Family lunch</b><small>12:30–14:30</small></div>
+      </div>
+      <div class="col">
+        <div class="ev health" style="top:0;height:68px"><b>Long run</b><small>08:00–09:00</small></div>
+        <div class="ev personal" style="top:105px;height:103px"><b>Farmers market</b><small>09:30–11:00</small></div>
+        <div class="ev family" style="top:595px;height:103px"><b>Movie night</b><small>16:30–18:00</small></div>
+      </div>
+      <div class="col">
+        <div class="ev family" style="top:140px;height:68px"><b>Call home</b><small>10:00–11:00</small></div>
+        <div class="ev personal" style="top:560px;height:68px"><b>Weekly review</b><small>16:00–17:00</small></div>
+      </div>
+      <div class="now" style="top:457px"><span class="nowlabel">14:32</span></div>
+    </div>
+  </main>
+</div>
+</body>
+</html>
