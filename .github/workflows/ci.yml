@@ -47,3 +47,53 @@ jobs:
             fi
           done < <(git rev-list --no-merges "$BASE_SHA..$HEAD_SHA")
           exit "$missing"
+
+  checks:
+    name: checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install pnpm
+        run: |
+          version="$(node -p "require('./package.json').packageManager.split('@')[1]")"
+          npm install --global "pnpm@$version"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
+      - name: Check formatting
+        run: pnpm format:check
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Test
+        run: pnpm test
+      - name: Build
+        run: pnpm build
+
+  docker:
+    name: docker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare data directory
+        run: mkdir -p data && sudo chown 1000:1000 data
+      - name: Build image
+        run: docker compose build
+      - name: Start container and wait for health
+        run: docker compose up --detach --wait
+      - name: Check health endpoint
+        run: curl --silent --show-error --fail http://127.0.0.1:3000/api/health
+      - name: Verify container isolation
+        run: |
+          test "$(docker compose exec -T roka id -u)" != "0"
+          test "$(docker compose port roka 3000)" = "127.0.0.1:3000"
+          test -f data/roka.sqlite
+      - name: Show container logs
+        if: always()
+        run: docker compose logs
+      - name: Stop container
+        if: always()
+        run: docker compose down --volumes --remove-orphans
