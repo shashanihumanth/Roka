@@ -20,6 +20,7 @@ import {
   restoreEvent,
   updateEvent,
 } from './events.js';
+import { registerRequestSecurity } from './security.js';
 import { getSettings, updateSettings } from './settings.js';
 import { UndoStore } from './undo.js';
 
@@ -40,6 +41,7 @@ export interface BuildAppOptions {
 
 export function buildApp(db: Db, options: BuildAppOptions = {}): FastifyInstance {
   const app = Fastify({ logger: false, forceCloseConnections: true });
+  registerRequestSecurity(app);
   const serverTimeZone = resolveServerTimeZone(options.serverTimeZone);
   const undoStore = new UndoStore();
 
