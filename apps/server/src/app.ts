@@ -33,6 +33,7 @@ import {
   getEvent,
   listOccurrences,
   occurrenceEditBase,
+  searchEvents,
   splitSeries,
   updateEvent,
 } from './events.js';
@@ -134,6 +135,12 @@ export function buildApp(db: Db, options: BuildAppOptions = {}): FastifyInstance
       return reply.code(400).send(errorBody('invalid_date_range', range.error));
     }
     return listOccurrences(db, range.value.from, range.value.to, displayTimeZone());
+  });
+
+  app.get('/api/events/search', (request) => {
+    const query = request.query as Record<string, unknown>;
+    const term = typeof query['q'] === 'string' ? query['q'] : '';
+    return searchEvents(db, term, displayTimeZone());
   });
 
   app.get<{ Params: { id: string } }>('/api/events/:id', (request, reply) => {

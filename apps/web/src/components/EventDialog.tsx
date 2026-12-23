@@ -49,7 +49,7 @@ export type EventDialogInitial =
       endUtc: string;
       timezone: string;
     }
-  | { mode: 'edit'; event: EventRecord; occurrence?: EventOccurrence };
+  | { mode: 'edit'; event: EventRecord; occurrence?: EventOccurrence | null };
 
 interface EventDialogProps {
   initial: EventDialogInitial | null;

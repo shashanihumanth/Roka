@@ -4,6 +4,7 @@ import type {
   CalendarSummary,
   EventOccurrence,
   EventRecord,
+  EventSearchResult,
   OccurrenceScope,
   RecurrenceRule,
   Settings,
@@ -135,6 +136,11 @@ export async function fetchEvents(from: string, to: string): Promise<EventOccurr
 export async function fetchEvent(id: string): Promise<EventRecord> {
   const response = await request(`/api/events/${encodeURIComponent(id)}`);
   return readJson<EventRecord>(response);
+}
+
+export async function searchEvents(query: string): Promise<EventSearchResult[]> {
+  const response = await request(`/api/events/search?q=${encodeURIComponent(query)}`);
+  return readJson<EventSearchResult[]>(response);
 }
 
 export async function createEvent(input: EventWriteInput): Promise<EventRecord> {
