@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
 import type { CalendarSummary, EventOccurrence, EventRecord, Settings } from '@roka/core';
 import { TopBar } from '../components/TopBar';
 import { Sidebar } from '../components/Sidebar';
-import { Toolbar } from '../components/Toolbar';
+import { Toolbar, type RoutedView } from '../components/Toolbar';
 import { WeekView } from '../components/WeekView';
 import { EventDialog, type EventDialogInitial } from '../components/EventDialog';
 import { UndoToast } from '../components/UndoToast';
@@ -18,15 +18,30 @@ import {
   undoDelete,
   type DeleteEventResult,
 } from '../lib/api';
-import { formatWeekRange, parseDateParam, todayIn, weekDaysFor } from '../lib/dates';
+import {
+  formatDayRange,
+  formatWeekRange,
+  parseDateParam,
+  todayIn,
+  weekDaysFor,
+} from '../lib/dates';
 import './CalendarScreen.css';
 
 export function CalendarScreen() {
   const [now, setNow] = useState(() => DateTime.now());
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(DateTime.now()), 60_000);
-    return () => window.clearInterval(timer);
+    let timer = 0;
+    const schedule = () => {
+      const current = DateTime.now();
+      const untilNextMinute = 60_000 - (current.second * 1000 + current.millisecond);
+      timer = window.setTimeout(() => {
+        setNow(DateTime.now());
+        schedule();
+      }, untilNextMinute);
+    };
+    schedule();
+    return () => window.clearTimeout(timer);
   }, []);
 
   const settingsQuery = useQuery({ queryKey: ['settings'], queryFn: loadSettings });
@@ -65,6 +80,7 @@ interface DialogState {
 
 function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
   const { date } = useParams<{ date: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const timeZone = settings.displayTimezone ?? 'UTC';
@@ -72,10 +88,19 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
   const today = todayIn(timeZone, now);
   const requestedDate = parseDateParam(date, timeZone);
   const selectedDate = requestedDate ?? today;
-  const days = weekDaysFor(selectedDate, settings.weekStart);
-  const rangeLabel = formatWeekRange(days);
+  const onRoot = location.pathname === '/';
+  const view: RoutedView = onRoot
+    ? settings.defaultView === 'day'
+      ? 'day'
+      : 'week'
+    : location.pathname.startsWith('/day')
+      ? 'day'
+      : 'week';
+  const days = view === 'day' ? [selectedDate] : weekDaysFor(selectedDate, settings.weekStart);
+  const rangeLabel = view === 'day' ? formatDayRange(selectedDate) : formatWeekRange(days);
+  const lastDay = days[days.length - 1];
   const rangeFrom = days[0]?.toISODate() ?? '';
-  const rangeTo = days[6]?.plus({ days: 1 }).toISODate() ?? '';
+  const rangeTo = lastDay?.plus({ days: 1 }).toISODate() ?? '';
 
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [undoToast, setUndoToast] = useState<{ token: string } | null>(null);
@@ -91,15 +116,22 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
     if (requestedDate === undefined) {
       const target = today.toISODate();
       if (target !== null) {
-        void navigate(`/week/${target}`, { replace: true });
+        void navigate(`/${view}/${target}`, { replace: true });
       }
     }
-  }, [requestedDate, today, navigate]);
+  }, [requestedDate, today, navigate, view]);
 
   const goToDate = (day: DateTime) => {
     const isoDate = day.toISODate();
     if (isoDate !== null) {
-      void navigate(`/week/${isoDate}`);
+      void navigate(`/${view}/${isoDate}`);
+    }
+  };
+
+  const goToView = (nextView: RoutedView) => {
+    const isoDate = selectedDate.toISODate();
+    if (isoDate !== null && nextView !== view) {
+      void navigate(`/${nextView}/${isoDate}`);
     }
   };
 
@@ -233,11 +265,14 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
         <main className="main" id="calendar-main">
           <Toolbar
             rangeLabel={rangeLabel}
+            view={view}
             onToday={() => goToDate(today)}
-            onPrevious={() => goToDate(selectedDate.minus({ days: 7 }))}
-            onNext={() => goToDate(selectedDate.plus({ days: 7 }))}
+            onPrevious={() => goToDate(selectedDate.minus({ days: view === 'day' ? 1 : 7 }))}
+            onNext={() => goToDate(selectedDate.plus({ days: view === 'day' ? 1 : 7 }))}
+            onSelectView={goToView}
           />
           <WeekView
+            view={view}
             days={days}
             today={today}
             now={zonedNow}

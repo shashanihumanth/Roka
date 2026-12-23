@@ -61,6 +61,15 @@ export function formatWeekRange(days: DateTime[]): string {
   }).formatRange(utcDate(first), utcDate(last));
 }
 
+export function formatDayRange(day: DateTime): string {
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(utcDate(day));
+}
+
 export function formatMonthTitle(month: DateTime): string {
   return new Intl.DateTimeFormat(undefined, {
     month: 'long',

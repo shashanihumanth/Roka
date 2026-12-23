@@ -9,6 +9,7 @@ import type {
 } from '@roka/core';
 import { Button } from './ui/Button';
 import { formatClockTime, formatHourLabel, formatWeekdayShort, hourHeight } from '../lib/dates';
+import type { RoutedView } from './Toolbar';
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const SCROLL_START_HOUR = 8;
@@ -19,6 +20,7 @@ const ALL_DAY_MIN_HEIGHT = 36;
 const MIN_TIMED_HEIGHT = 20;
 
 interface WeekViewProps {
+  view: RoutedView;
   days: DateTime[];
   today: DateTime;
   now: DateTime;
@@ -236,6 +238,7 @@ function layoutAllDayEvents(
 }
 
 export function WeekView({
+  view,
   days,
   today,
   now,
@@ -269,7 +272,11 @@ export function WeekView({
     allDay.lanes === 0
       ? ALL_DAY_MIN_HEIGHT
       : Math.max(ALL_DAY_MIN_HEIGHT, allDay.lanes * ALL_DAY_LANE_HEIGHT + 10);
-  const viewStyle = { '--week-allday-height': `${allDayHeight}px` } as CSSProperties;
+  const isDay = view === 'day';
+  const viewStyle = {
+    '--week-allday-height': `${allDayHeight}px`,
+    '--view-columns': days.length,
+  } as CSSProperties;
   const showEmpty = events !== undefined && !eventsError && events.length === 0;
 
   const handleColumnClick = (day: DateTime) => (event: MouseEvent<HTMLDivElement>) => {
@@ -287,12 +294,16 @@ export function WeekView({
     calendarById.get(occurrence.calendarId)?.color ?? 'blue';
 
   return (
-    <section className="week-view" aria-label="Week view" style={viewStyle}>
+    <section
+      className={['week-view', isDay ? 'week-view--day' : ''].filter(Boolean).join(' ')}
+      aria-label={isDay ? 'Day view' : 'Week view'}
+      style={viewStyle}
+    >
       <div
         ref={scrollRef}
         className="week-scroll"
         role="region"
-        aria-label="Week time grid"
+        aria-label={isDay ? 'Day time grid' : 'Week time grid'}
         tabIndex={0}
       >
         <div className="week-content">
@@ -449,7 +460,8 @@ export function WeekView({
           <div className="week-empty__card">
             <p className="week-empty__title">Events could not be loaded</p>
             <p className="week-empty__body">
-              Roka could not reach its local server. Try again to reload this week.
+              Roka could not reach its local server. Try again to reload this{' '}
+              {isDay ? 'day' : 'week'}.
             </p>
             <Button variant="secondary" className="week-empty__retry" onClick={onRetryEvents}>
               Try again
@@ -461,9 +473,13 @@ export function WeekView({
       {showEmpty ? (
         <div className="week-empty" role="status">
           <div className="week-empty__card">
-            <p className="week-empty__title">No events this week</p>
+            <p className="week-empty__title">
+              {isDay ? 'No events on this day' : 'No events this week'}
+            </p>
             <p className="week-empty__body">
-              Your week is clear. Choose New event to add your first plan.
+              {isDay
+                ? 'This day is clear. Choose New event to add your first plan.'
+                : 'Your week is clear. Choose New event to add your first plan.'}
             </p>
           </div>
         </div>

@@ -8,40 +8,56 @@ const VIEWS = [
   { id: 'agenda', label: 'Agenda' },
 ] as const;
 
+export type RoutedView = 'day' | 'week';
+
 interface ToolbarProps {
   rangeLabel: string;
+  view: RoutedView;
   onToday: () => void;
   onPrevious: () => void;
   onNext: () => void;
+  onSelectView: (view: RoutedView) => void;
 }
 
-export function Toolbar({ rangeLabel, onToday, onPrevious, onNext }: ToolbarProps) {
+export function Toolbar({
+  rangeLabel,
+  view,
+  onToday,
+  onPrevious,
+  onNext,
+  onSelectView,
+}: ToolbarProps) {
+  const isDay = view === 'day';
   return (
     <div className="toolbar">
       <Button variant="secondary" className="today-button" onClick={onToday}>
         Today
       </Button>
       <div className="toolbar__nav">
-        <IconButton label="Previous week" onClick={onPrevious}>
+        <IconButton label={isDay ? 'Previous day' : 'Previous week'} onClick={onPrevious}>
           <ChevronLeftIcon width={18} height={18} />
         </IconButton>
-        <IconButton label="Next week" onClick={onNext}>
+        <IconButton label={isDay ? 'Next day' : 'Next week'} onClick={onNext}>
           <ChevronRightIcon width={18} height={18} />
         </IconButton>
       </div>
       <h2 className="toolbar__range">{rangeLabel}</h2>
       <div className="segmented" role="group" aria-label="Calendar view">
-        {VIEWS.map((view) => (
-          <button
-            key={view.id}
-            type="button"
-            className="segmented__tab"
-            aria-pressed={view.id === 'week'}
-            disabled={view.id !== 'week'}
-          >
-            {view.label}
-          </button>
-        ))}
+        {VIEWS.map((entry) => {
+          const available = entry.id === 'day' || entry.id === 'week';
+          return (
+            <button
+              key={entry.id}
+              type="button"
+              className="segmented__tab"
+              aria-pressed={entry.id === view}
+              disabled={!available}
+              onClick={available ? () => onSelectView(entry.id) : undefined}
+            >
+              {entry.label}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
