@@ -15,7 +15,7 @@ When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the 
 ## Project labels
 
 | Group | Labels | Rule |
-|---|---|---|
+| --- | --- | --- |
 | Area | `frontend`, `backend`, `database`, `ci`, `infra`, `docs` | One or more |
 | Priority | `P1` urgent, `P2` high, `P3` normal, `P4` someday | Exactly one |
 | Type | `bug`, `enhancement` | Exactly one |
