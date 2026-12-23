@@ -1,6 +1,7 @@
 import { isValidTimeZone } from './timezone.js';
 export * from './calendars.js';
 export * from './events.js';
+export * from './recurrence.js';
 export { isValidTimeZone } from './timezone.js';
 
 /**

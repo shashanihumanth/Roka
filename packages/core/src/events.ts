@@ -1,4 +1,8 @@
 import { isValidTimeZone } from './timezone.js';
+import { isValidIsoDate, normaliseInstant } from './date.js';
+import { seriesStartDate, validateRecurrenceRule, type RecurrenceRule } from './recurrence.js';
+
+export { isValidIsoDate, normaliseInstant } from './date.js';
 
 /** The two kinds of stored event. */
 export const EVENT_KINDS = ['timed', 'all_day'] as const;
@@ -27,6 +31,7 @@ interface EventCommon {
   description: string;
   location: string;
   isSeries: boolean;
+  recurrence: RecurrenceRule | null;
 }
 
 /** A timed standalone event or series master as stored. */
@@ -46,6 +51,7 @@ interface OccurrenceCommon {
   description: string;
   location: string;
   isSeries: boolean;
+  recurrence: RecurrenceRule | null;
 }
 
 /** A single timed occurrence, as listed by `GET /api/events`. */
@@ -63,15 +69,13 @@ export type EventCreateFields = {
   title: string;
   description: string;
   location: string;
+  recurrence: RecurrenceRule | null;
 } & EventTiming;
 
 /** Complete fields written when updating an event. */
 export type EventUpdateFields = EventCreateFields;
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string };
-
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 const CREATE_KEYS = new Set([
   'calendarId',
@@ -83,6 +87,7 @@ const CREATE_KEYS = new Set([
   'endUtc',
   'startDate',
   'endDate',
+  'recurrence',
 ]);
 const PATCH_KEYS = CREATE_KEYS;
 
@@ -90,24 +95,6 @@ type JsonRecord = Record<string, unknown>;
 
 function isJsonRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** Returns whether a string is a real calendar date in `YYYY-MM-DD` form. */
-export function isValidIsoDate(value: string): boolean {
-  if (!ISO_DATE.test(value)) {
-    return false;
-  }
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
-/** Normalises an ISO 8601 instant with an offset to a UTC ISO string, or returns undefined. */
-export function normaliseInstant(value: unknown): string | undefined {
-  if (typeof value !== 'string' || !ISO_INSTANT.test(value)) {
-    return undefined;
-  }
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
 /** Validates `from` and `to` of the occurrence listing: a half-open local date range. */
@@ -242,7 +229,14 @@ export function validateEventCreate(
   if (!timing.ok) {
     return timing;
   }
-  return { ok: true, value: { ...common.value, ...timing.value } };
+  const recurrence = validateRecurrenceRule(
+    'recurrence' in input ? input['recurrence'] : null,
+    seriesStartDate(timing.value),
+  );
+  if (!recurrence.ok) {
+    return recurrence;
+  }
+  return { ok: true, value: { ...common.value, ...timing.value, recurrence: recurrence.value } };
 }
 
 /**
@@ -282,17 +276,11 @@ export function validateEventUpdate(
     return common;
   }
 
+  let timing: ValidationResult<EventTiming>;
   if (kind !== existing.kind) {
-    const timing = validateTiming(input, kind, defaultTimezone);
-    if (!timing.ok) {
-      return timing;
-    }
-    return { ok: true, value: { ...common.value, ...timing.value } };
-  }
-
-  if (existing.kind === 'timed') {
-    const timezone = existing.timezone;
-    const timing = validateTiming(
+    timing = validateTiming(input, kind, defaultTimezone);
+  } else if (existing.kind === 'timed') {
+    timing = validateTiming(
       {
         startUtc: 'startUtc' in input ? input['startUtc'] : existing.startUtc,
         endUtc: 'endUtc' in input ? input['endUtc'] : existing.endUtc,
@@ -300,26 +288,29 @@ export function validateEventUpdate(
         ...('endDate' in input ? { endDate: input['endDate'] } : {}),
       },
       kind,
-      timezone,
+      existing.timezone,
     );
-    if (!timing.ok) {
-      return timing;
-    }
-    return { ok: true, value: { ...common.value, ...timing.value } };
+  } else {
+    timing = validateTiming(
+      {
+        startDate: 'startDate' in input ? input['startDate'] : existing.startDate,
+        endDate: 'endDate' in input ? input['endDate'] : existing.endDate,
+        ...('startUtc' in input ? { startUtc: input['startUtc'] } : {}),
+        ...('endUtc' in input ? { endUtc: input['endUtc'] } : {}),
+      },
+      kind,
+      defaultTimezone,
+    );
   }
-
-  const timing = validateTiming(
-    {
-      startDate: 'startDate' in input ? input['startDate'] : existing.startDate,
-      endDate: 'endDate' in input ? input['endDate'] : existing.endDate,
-      ...('startUtc' in input ? { startUtc: input['startUtc'] } : {}),
-      ...('endUtc' in input ? { endUtc: input['endUtc'] } : {}),
-    },
-    kind,
-    defaultTimezone,
-  );
   if (!timing.ok) {
     return timing;
   }
-  return { ok: true, value: { ...common.value, ...timing.value } };
+  const recurrence = validateRecurrenceRule(
+    'recurrence' in input ? input['recurrence'] : existing.recurrence,
+    seriesStartDate(timing.value),
+  );
+  if (!recurrence.ok) {
+    return recurrence;
+  }
+  return { ok: true, value: { ...common.value, ...timing.value, recurrence: recurrence.value } };
 }

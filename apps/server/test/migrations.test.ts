@@ -26,7 +26,7 @@ describe('database migrations', () => {
     servers.push(first);
     expect(existsSync(join(dataDir, 'roka.sqlite'))).toBe(true);
     const firstHealth = await getHealth(first.baseUrl);
-    expect(firstHealth).toEqual({ status: 'ok', schemaVersion: 5 });
+    expect(firstHealth).toEqual({ status: 'ok', schemaVersion: 6 });
     await first.stop();
     servers.splice(servers.indexOf(first), 1);
 

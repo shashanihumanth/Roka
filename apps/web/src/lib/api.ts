@@ -4,6 +4,7 @@ import type {
   CalendarSummary,
   EventOccurrence,
   EventRecord,
+  RecurrenceRule,
   Settings,
   SettingsPatch,
 } from '@roka/core';
@@ -117,6 +118,7 @@ export type EventWriteInput = {
   title: string;
   description: string;
   location: string;
+  recurrence: RecurrenceRule | null;
 } & (
   | { kind: 'timed'; startUtc: string; endUtc: string }
   | { kind: 'all_day'; startDate: string; endDate: string }
