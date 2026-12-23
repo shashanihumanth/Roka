@@ -2,6 +2,7 @@ import { DateTime } from 'luxon';
 import type { Settings } from '@roka/core';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_MONTH = /^\d{4}-\d{2}$/;
 const HOUR_HEIGHT = 70;
 
 export function parseDateParam(value: string | undefined, timeZone: string): DateTime | undefined {
@@ -13,6 +14,17 @@ export function parseDateParam(value: string | undefined, timeZone: string): Dat
     return undefined;
   }
   return date.startOf('day');
+}
+
+export function parseMonthParam(value: string | undefined, timeZone: string): DateTime | undefined {
+  if (value === undefined || !ISO_MONTH.test(value)) {
+    return undefined;
+  }
+  const month = DateTime.fromISO(`${value}-01`, { zone: timeZone });
+  if (!month.isValid || month.toFormat('yyyy-MM') !== value) {
+    return undefined;
+  }
+  return month.startOf('month');
 }
 
 export function todayIn(timeZone: string, now: DateTime): DateTime {
@@ -43,8 +55,23 @@ export function monthGridFor(month: DateTime, weekStart: Settings['weekStart']):
   return Array.from({ length: dayCount }, (_, index) => gridStart.plus({ days: index }));
 }
 
+/** The six-week grid the Month view shows for a month, starting on the week's first day. */
+export function monthViewDays(month: DateTime, weekStart: Settings['weekStart']): DateTime[] {
+  const start = startOfWeek(month.startOf('month'), weekStart);
+  return Array.from({ length: 42 }, (_, index) => start.plus({ days: index }));
+}
+
 function utcDate(day: DateTime): Date {
   return new Date(Date.UTC(day.year, day.month - 1, day.day, 12));
+}
+
+export function formatDateRange(first: DateTime, last: DateTime): string {
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).formatRange(utcDate(first), utcDate(last));
 }
 
 export function formatWeekRange(days: DateTime[]): string {
@@ -53,12 +80,7 @@ export function formatWeekRange(days: DateTime[]): string {
   if (first === undefined || last === undefined) {
     return '';
   }
-  return new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).formatRange(utcDate(first), utcDate(last));
+  return formatDateRange(first, last);
 }
 
 export function formatDayRange(day: DateTime): string {
