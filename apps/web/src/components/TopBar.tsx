@@ -4,9 +4,10 @@ import { PlusIcon, SearchIcon, SettingsIcon } from './Icon';
 interface TopBarProps {
   onNewEvent: (opener: HTMLElement) => void;
   onSearch: (opener: HTMLElement) => void;
+  onOpenSettings: (opener: HTMLElement) => void;
 }
 
-export function TopBar({ onNewEvent, onSearch }: TopBarProps) {
+export function TopBar({ onNewEvent, onSearch, onOpenSettings }: TopBarProps) {
   return (
     <header className="topbar">
       <h1 className="brand">Roka</h1>
@@ -28,7 +29,11 @@ export function TopBar({ onNewEvent, onSearch }: TopBarProps) {
         <PlusIcon width={14} height={14} />
         <span>New event</span>
       </Button>
-      <IconButton label="Settings" className="topbar__settings">
+      <IconButton
+        label="Settings"
+        className="topbar__settings"
+        onClick={(event) => onOpenSettings(event.currentTarget)}
+      >
         <SettingsIcon width={17} height={17} />
       </IconButton>
     </header>

@@ -20,6 +20,7 @@ import { AgendaView } from '../components/AgendaView';
 import { EventDialog, type EventDialogInitial } from '../components/EventDialog';
 import { OccurrenceScopeDialog } from '../components/OccurrenceScopeDialog';
 import { SearchOverlay } from '../components/SearchOverlay';
+import { SettingsDialog } from '../components/SettingsDialog';
 import { UndoToast } from '../components/UndoToast';
 import { Button } from '../components/ui/Button';
 import {
@@ -175,6 +176,7 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
 
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [search, setSearch] = useState<{ opener: HTMLElement } | null>(null);
+  const [settingsDialog, setSettingsDialog] = useState<{ opener: HTMLElement } | null>(null);
   const [undoToast, setUndoToast] = useState<{ token: string } | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const [dragScope, setDragScope] = useState<DragScopeState | null>(null);
@@ -508,12 +510,30 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
 
   const dismissToast = useCallback(() => setUndoToast(null), []);
 
+  const handleSettingsSaved = (updated: Settings) => {
+    const nextTimeZone = updated.displayTimezone ?? timeZone;
+    const nextToday = todayIn(nextTimeZone, now);
+    queryClient.setQueryData(['settings'], updated);
+    setSettingsDialog(null);
+    setAnnouncement('Settings saved.');
+    if (selectedDate.hasSame(today, 'day') && !nextToday.hasSame(today, 'day')) {
+      const target = view === 'month' ? nextToday.toFormat('yyyy-MM') : nextToday.toISODate();
+      if (target !== null) {
+        void navigate(`/${view}/${target}`, { replace: true });
+      }
+    }
+  };
+
   return (
     <div className="calendar-shell">
       <a className="skip-link" href="#calendar-main">
         Skip to calendar
       </a>
-      <TopBar onNewEvent={openNewEvent} onSearch={(opener) => setSearch({ opener })} />
+      <TopBar
+        onNewEvent={openNewEvent}
+        onSearch={(opener) => setSearch({ opener })}
+        onOpenSettings={(opener) => setSettingsDialog({ opener })}
+      />
       <div className="layout">
         <Sidebar
           calendars={calendars}
@@ -525,6 +545,7 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
           onSelectDate={goToDate}
           onImported={invalidateEvents}
           onAnnounce={setAnnouncement}
+          onOpenSettings={(opener) => setSettingsDialog({ opener })}
         />
         <main className="main" id="calendar-main">
           <Toolbar
@@ -615,6 +636,14 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
         timeFormat={settings.timeFormat}
         onClose={() => setSearch(null)}
         onSelect={openSearchResult}
+      />
+      <SettingsDialog
+        open={settingsDialog !== null}
+        opener={settingsDialog?.opener ?? null}
+        settings={settings}
+        displayTimezone={timeZone}
+        onClose={() => setSettingsDialog(null)}
+        onSaved={handleSettingsSaved}
       />
       {undoToast === null ? null : (
         <UndoToast token={undoToast.token} onUndo={handleUndo} onDismiss={dismissToast} />

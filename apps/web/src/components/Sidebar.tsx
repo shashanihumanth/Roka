@@ -17,6 +17,7 @@ interface SidebarProps {
   onSelectDate: (day: DateTime) => void;
   onImported: () => void;
   onAnnounce: (message: string) => void;
+  onOpenSettings: (opener: HTMLElement) => void;
 }
 
 export function Sidebar({
@@ -29,6 +30,7 @@ export function Sidebar({
   onSelectDate,
   onImported,
   onAnnounce,
+  onOpenSettings,
 }: SidebarProps) {
   const [exportOpen, setExportOpen] = useState(false);
   const exportOpener = useRef<HTMLButtonElement | null>(null);
@@ -73,7 +75,11 @@ export function Sidebar({
           <span>{formatGmtOffset(now)}</span>
         </div>
         <div className="sidebar__footer-row">
-          <button type="button" className="link-button">
+          <button
+            type="button"
+            className="link-button"
+            onClick={(event) => onOpenSettings(event.currentTarget)}
+          >
             Settings
           </button>
           <button type="button" className="link-button">
