@@ -2,6 +2,8 @@ node_modules/
 dist/
 coverage/
 data/
+test-results/
+playwright-report/
 *.tsbuildinfo
 *.log
 .DS_Store

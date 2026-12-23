@@ -8,17 +8,22 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "pnpm --filter @roka/server dev",
+    "dev": "pnpm --filter @roka/core build && pnpm --parallel --filter @roka/server --filter @roka/web run dev",
     "build": "pnpm -r --if-present run build",
     "start": "pnpm --filter @roka/server start",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "pnpm -r --if-present run typecheck",
-    "test": "pnpm -r --if-present run test"
+    "typecheck": "pnpm -r --if-present run typecheck && tsc -p tsconfig.json --noEmit",
+    "test": "pnpm --filter @roka/core build && pnpm -r --if-present run test",
+    "test:e2e": "pnpm --filter @roka/core build && pnpm --filter @roka/web build && playwright test --config e2e/playwright.config.ts"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^24.19.5",
+    "axe-core": "^4.14.1",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
     "prettier": "^3.10.3",

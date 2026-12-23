@@ -17,6 +17,7 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@fastify/static": "^11.0.0",
     "@roka/core": "workspace:*",
     "better-sqlite3": "^13.2.0",
     "fastify": "^5.12.10"

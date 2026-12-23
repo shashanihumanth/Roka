@@ -4,7 +4,7 @@ import { openDatabase } from './db.js';
 
 const config = loadConfig();
 const db = openDatabase(config.dataDir, config.migrationsDir);
-const app = buildApp(db);
+const app = buildApp(db, { webDir: config.webDir });
 
 let closing = false;
 
