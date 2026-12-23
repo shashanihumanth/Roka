@@ -1525,6 +1525,16 @@
   width: min(400px, calc(100vw - 48px));
 }
 
+.settings-dialog {
+  width: min(440px, calc(100vw - 48px));
+}
+
+.settings-dialog__pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-7);
+}
+
 .calendar-dialog__body {
   margin-bottom: var(--space-9);
   color: var(--color-ink-secondary);
@@ -1686,6 +1696,10 @@
   }
 
   .form__repeat-row {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-dialog__pair {
     grid-template-columns: 1fr;
   }
 

@@ -13,6 +13,7 @@ interface SidebarProps {
   weekStart: WeekStart;
   onSelectDate: (day: DateTime) => void;
   onAnnounce: (message: string) => void;
+  onOpenSettings: (opener: HTMLElement) => void;
 }
 
 export function Sidebar({
@@ -24,6 +25,7 @@ export function Sidebar({
   weekStart,
   onSelectDate,
   onAnnounce,
+  onOpenSettings,
 }: SidebarProps) {
   return (
     <aside className="sidebar" aria-label="Calendars and navigation">
@@ -49,7 +51,11 @@ export function Sidebar({
           <span>{formatGmtOffset(now)}</span>
         </div>
         <div className="sidebar__footer-row">
-          <button type="button" className="link-button">
+          <button
+            type="button"
+            className="link-button"
+            onClick={(event) => onOpenSettings(event.currentTarget)}
+          >
             Settings
           </button>
           <button type="button" className="link-button">
