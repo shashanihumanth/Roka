@@ -409,14 +409,14 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
           occurrence.eventId,
           { kind: 'timed', startUtc, endUtc },
           'this',
-          occurrence.occurrenceDate,
+          occurrence.occurrenceStart,
         );
       } else if (scope === 'following') {
         await updateEvent(
           occurrence.eventId,
           { kind: 'timed', startUtc, endUtc },
           'following',
-          occurrence.occurrenceDate,
+          occurrence.occurrenceStart,
         );
       } else {
         if (master.kind !== 'timed') {
@@ -443,7 +443,7 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
           occurrence.eventId,
           { kind: 'timed', startUtc: masterStart, endUtc: masterEnd },
           'all',
-          occurrence.occurrenceDate,
+          occurrence.occurrenceStart,
         );
       }
       setDragScope(null);
@@ -671,6 +671,7 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
         opener={dialog?.opener ?? null}
         calendars={calendars}
         displayTimezone={timeZone}
+        timeFormat={settings.timeFormat}
         onClose={() => setDialog(null)}
         onSaved={handleSaved}
         onDeleted={handleDeleted}

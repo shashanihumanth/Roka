@@ -44,7 +44,7 @@ function detach(
   occurrence: string,
   title: string,
 ): Promise<Response> {
-  return fetch(`${server.baseUrl}/api/events/${id}?scope=this&occurrence=${occurrence}`, {
+  return fetch(`${server.baseUrl}/api/events/${id}?scope=this&occurrenceStart=${occurrence}`, {
     method: 'PATCH',
     headers: { 'content-type': 'application/json', origin: server.baseUrl },
     body: JSON.stringify({ title }),
@@ -149,9 +149,10 @@ test('edits all events from a later occurrence without moving the series start',
     .getByRole('button', { name: /Team sync/ })
     .click();
   const editDialog = page.getByRole('dialog', { name: 'Edit event' });
-  await expect(editDialog.getByLabel('Start', { exact: true })).toHaveValue('2026-12-25T10:00');
-  await editDialog.getByLabel('Start', { exact: true }).fill('2026-12-25T11:00');
-  await editDialog.getByLabel('End', { exact: true }).fill('2026-12-25T12:00');
+  await expect(editDialog.getByLabel('Start date', { exact: true })).toHaveValue('2026-12-25');
+  await expect(editDialog.getByLabel('Start time', { exact: true })).toHaveValue('10:00');
+  await editDialog.getByLabel('Start time', { exact: true }).fill('11:00');
+  await editDialog.getByLabel('End time', { exact: true }).fill('12:00');
   await editDialog.getByRole('button', { name: 'Save' }).click();
   const prompt = page.getByRole('dialog', { name: 'Apply changes to repeating events' });
   await expect(prompt).toBeVisible();
@@ -181,8 +182,12 @@ test('shows how many detached events are unaffected and deletes the whole series
   server,
 }) => {
   const series = await createSeries(server);
-  expect((await detach(server, series.id, '2026-12-23', 'Detached A')).status).toBe(200);
-  expect((await detach(server, series.id, '2026-12-28', 'Detached B')).status).toBe(200);
+  expect((await detach(server, series.id, '2026-12-23T10:00:00.000Z', 'Detached A')).status).toBe(
+    200,
+  );
+  expect((await detach(server, series.id, '2026-12-28T10:00:00.000Z', 'Detached B')).status).toBe(
+    200,
+  );
   await openWeek(page, server);
   const columns = page.locator('.week-column');
   await expect(columns.getByRole('button', { name: /Team sync/ })).toHaveCount(1);
@@ -266,7 +271,9 @@ test('automated accessibility checks find no critical or serious issues in the s
   server,
 }) => {
   const series = await createSeries(server);
-  expect((await detach(server, series.id, '2026-12-23', 'Detached A')).status).toBe(200);
+  expect((await detach(server, series.id, '2026-12-23T10:00:00.000Z', 'Detached A')).status).toBe(
+    200,
+  );
   await openWeek(page, server);
   await page
     .locator('.week-column')

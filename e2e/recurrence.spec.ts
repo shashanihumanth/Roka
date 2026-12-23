@@ -32,8 +32,10 @@ test('creates a weekly series from the event dialog and shows its occurrences ac
   await page.getByRole('button', { name: 'New event' }).click();
   const dialog = page.getByRole('dialog', { name: 'New event' });
   await dialog.getByLabel('Title', { exact: true }).fill('Team sync');
-  await dialog.getByLabel('Start', { exact: true }).fill('2026-12-23T10:00');
-  await dialog.getByLabel('End', { exact: true }).fill('2026-12-23T11:00');
+  await dialog.getByLabel('Start date', { exact: true }).fill('2026-12-23');
+  await dialog.getByLabel('Start time', { exact: true }).fill('10:00');
+  await dialog.getByLabel('End date', { exact: true }).fill('2026-12-23');
+  await dialog.getByLabel('End time', { exact: true }).fill('11:00');
   await dialog.getByLabel('Repeat', { exact: true }).selectOption('weekly');
   await expect(dialog.getByRole('checkbox', { name: 'Wednesday' })).toBeChecked();
   await dialog.getByRole('checkbox', { name: 'Monday' }).check();

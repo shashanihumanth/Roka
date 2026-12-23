@@ -276,11 +276,51 @@ test('changing the clock format immediately changes displayed times', async ({ p
   await expect(dialog).toBeHidden();
   await expect(page.locator('.now-line__label')).toHaveText('09:00 AM');
   await expect(page.getByRole('button', { name: /Team sync 10:00 AM – 11:00 AM/ })).toBeVisible();
-  await expect(page.locator('.week-times__label').filter({ hasText: '9:00 AM' })).toHaveCount(1);
+  await expect(page.locator('.week-times__label').filter({ hasText: '9:00 AM' })).toHaveCount(0);
+  await expect(page.locator('.week-times__label').filter({ hasText: '10:00 AM' })).toHaveCount(1);
   expect((await readSettings(server)).timeFormat).toBe('12h');
 
   await page.reload();
   await expect(page.locator('.now-line__label')).toHaveText('09:00 AM');
+});
+
+test('the event dialog uses the chosen clock format for timed start and end', async ({
+  page,
+  server,
+}) => {
+  await createEvent(server, {
+    title: 'Team sync',
+    startUtc: '2026-12-23T10:00:00.000Z',
+    endUtc: '2026-12-23T11:00:00.000Z',
+  });
+  await openWeek(page, server);
+  const { dialog: settingsDialog } = await openSettings(page);
+  await settingsDialog.getByLabel('Clock format').selectOption('12h');
+  await settingsDialog.getByRole('button', { name: 'Save' }).click();
+  await expect(settingsDialog).toBeHidden();
+
+  await page.getByRole('button', { name: /Team sync/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit event' });
+  await expect(dialog.getByLabel('Start date', { exact: true })).toHaveValue('2026-12-23');
+  await expect(dialog.getByLabel('Start time', { exact: true })).toHaveValue('10:00 AM');
+  await expect(dialog.getByLabel('End time', { exact: true })).toHaveValue('11:00 AM');
+  await dialog.getByLabel('Start time', { exact: true }).fill('11:00 AM');
+  await dialog.getByLabel('End time', { exact: true }).fill('12:00 PM');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+
+  const response = await fetch(`${server.baseUrl}/api/events?from=2026-12-23&to=2026-12-24`);
+  expect(response.status).toBe(200);
+  const occurrences = (await response.json()) as {
+    startUtc: string;
+    endUtc: string;
+  }[];
+  expect(occurrences).toEqual([
+    expect.objectContaining({
+      startUtc: '2026-12-23T11:00:00.000Z',
+      endUtc: '2026-12-23T12:00:00.000Z',
+    }),
+  ]);
 });
 
 test('changing the default view changes where the root route opens', async ({ page, server }) => {

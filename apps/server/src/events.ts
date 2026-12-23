@@ -50,14 +50,14 @@ type EventInsert = {
 /** One occurrence removed from a series, optionally with its detached event. */
 export interface SeriesExclusionRecord {
   seriesId: string;
-  occurrenceDate: string;
+  occurrenceStart: string;
   detachedEventId: string | null;
 }
 
 /** A detached event's link back to the series occurrence it came from. */
 export interface EventOriginLink {
   seriesId: string;
-  occurrenceDate: string;
+  occurrenceStart: string;
 }
 
 /** What a delete saved so its five-second undo can put it back. */
@@ -68,7 +68,7 @@ export type UndoSnapshot =
       exclusions: SeriesExclusionRecord[];
       originLinks: EventOriginLink[];
     }
-  | { kind: 'exclusion'; seriesId: string; occurrenceDate: string }
+  | { kind: 'exclusion'; seriesId: string; occurrenceStart: string }
   | {
       kind: 'truncation';
       seriesId: string;
@@ -82,6 +82,7 @@ export type UndoApplyResult =
 export interface OccurrenceTarget {
   ordinal: number;
   excluded: boolean;
+  occurrenceDate: string;
 }
 
 const SELECT_EVENT_COLUMNS = `
@@ -146,7 +147,7 @@ interface RecurrenceColumns {
 
 interface ExclusionRow {
   series_id: string;
-  occurrence_date: string;
+  occurrence_start: string;
   detached_event_id: string | null;
 }
 
@@ -270,6 +271,10 @@ function occurrenceDateOf(record: EventRecord, timing: EventTiming): string {
   );
 }
 
+function occurrenceStartOf(timing: EventTiming): string {
+  return timing.kind === 'timed' ? timing.startUtc : timing.startDate;
+}
+
 function occurrenceFromRecord(
   record: EventRecord,
   timing: EventTiming,
@@ -288,7 +293,7 @@ function occurrenceFromRecord(
   if (timing.kind === 'timed') {
     return {
       ...common,
-      occurrenceStart: timing.startUtc,
+      occurrenceStart: occurrenceStartOf(timing),
       kind: 'timed',
       startUtc: timing.startUtc,
       endUtc: timing.endUtc,
@@ -297,7 +302,7 @@ function occurrenceFromRecord(
   }
   return {
     ...common,
-    occurrenceStart: timing.startDate,
+    occurrenceStart: occurrenceStartOf(timing),
     kind: 'all_day',
     startDate: timing.startDate,
     endDate: timing.endDate,
@@ -395,15 +400,15 @@ function insertFields(db: Db, id: string, uid: string, fields: EventUpdateFields
 function listExclusions(db: Db, seriesId: string): SeriesExclusionRecord[] {
   return db
     .prepare<[string], ExclusionRow>(
-      `SELECT series_id, occurrence_date, detached_event_id
+      `SELECT series_id, occurrence_start, detached_event_id
        FROM series_exclusions
        WHERE series_id = ?
-       ORDER BY occurrence_date`,
+       ORDER BY occurrence_start`,
     )
     .all(seriesId)
     .map((row) => ({
       seriesId: row.series_id,
-      occurrenceDate: row.occurrence_date,
+      occurrenceStart: row.occurrence_start,
       detachedEventId: row.detached_event_id,
     }));
 }
@@ -411,26 +416,26 @@ function listExclusions(db: Db, seriesId: string): SeriesExclusionRecord[] {
 function findExclusion(
   db: Db,
   seriesId: string,
-  occurrenceDate: string,
+  occurrenceStart: string,
 ): SeriesExclusionRecord | undefined {
   const row = db
     .prepare<[string, string], ExclusionRow>(
-      `SELECT series_id, occurrence_date, detached_event_id
+      `SELECT series_id, occurrence_start, detached_event_id
        FROM series_exclusions
-       WHERE series_id = ? AND occurrence_date = ?`,
+       WHERE series_id = ? AND occurrence_start = ?`,
     )
-    .get(seriesId, occurrenceDate);
+    .get(seriesId, occurrenceStart);
   return row === undefined
     ? undefined
     : {
         seriesId: row.series_id,
-        occurrenceDate: row.occurrence_date,
+        occurrenceStart: row.occurrence_start,
         detachedEventId: row.detached_event_id,
       };
 }
 
-function exclusionDateSet(db: Db, seriesId: string): Set<string> {
-  return new Set(listExclusions(db, seriesId).map((exclusion) => exclusion.occurrenceDate));
+function exclusionStartSet(db: Db, seriesId: string): Set<string> {
+  return new Set(listExclusions(db, seriesId).map((exclusion) => exclusion.occurrenceStart));
 }
 
 function detachedEventCount(db: Db, seriesId: string): number {
@@ -452,13 +457,13 @@ function existingDetachedId(db: Db, id: string | null): string | null {
 function insertExclusion(
   db: Db,
   seriesId: string,
-  occurrenceDate: string,
+  occurrenceStart: string,
   detachedEventId: string | null,
 ): void {
   db.prepare(
-    `INSERT OR IGNORE INTO series_exclusions (series_id, occurrence_date, detached_event_id)
+    `INSERT OR IGNORE INTO series_exclusions (series_id, occurrence_start, detached_event_id)
      VALUES (?, ?, ?)`,
-  ).run(seriesId, occurrenceDate, detachedEventId);
+  ).run(seriesId, occurrenceStart, detachedEventId);
 }
 
 /**
@@ -468,15 +473,15 @@ function insertExclusion(
 export function addSeriesExclusion(
   db: Db,
   seriesId: string,
-  occurrenceDate: string,
+  occurrenceStart: string,
   detachedEventId: string | null,
 ): void {
   db.prepare(
-    `INSERT INTO series_exclusions (series_id, occurrence_date, detached_event_id)
+    `INSERT INTO series_exclusions (series_id, occurrence_start, detached_event_id)
      VALUES (?, ?, ?)
-     ON CONFLICT(series_id, occurrence_date) DO UPDATE
+     ON CONFLICT(series_id, occurrence_start) DO UPDATE
      SET detached_event_id = COALESCE(series_exclusions.detached_event_id, excluded.detached_event_id)`,
-  ).run(seriesId, occurrenceDate, detachedEventId);
+  ).run(seriesId, occurrenceStart, detachedEventId);
 }
 
 function setEventRecurrence(db: Db, id: string, rule: RecurrenceRule): void {
@@ -503,10 +508,10 @@ export function getEvent(db: Db, id: string): EventRecord | undefined {
   return row === undefined ? undefined : mapRow(row, detachedEventCount(db, id));
 }
 
-/** One stored event with the occurrence dates excluded from its series. */
+/** One stored event with the occurrence identities excluded from its series. */
 export interface CalendarExportEntry {
   record: EventRecord;
-  excludedDates: string[];
+  excludedOccurrences: string[];
 }
 
 /** Every stored event in a calendar, including its series exclusions. */
@@ -518,8 +523,8 @@ export function listCalendarExportEntries(db: Db, calendarId: string): CalendarE
       const record = mapRow(row);
       return {
         record,
-        excludedDates: record.isSeries
-          ? listExclusions(db, record.id).map((exclusion) => exclusion.occurrenceDate)
+        excludedOccurrences: record.isSeries
+          ? listExclusions(db, record.id).map((exclusion) => exclusion.occurrenceStart)
           : [],
       };
     });
@@ -551,7 +556,7 @@ export function listOccurrences(
       continue;
     }
     const startDate = seriesStartDate(record);
-    const excludedDates = exclusionDateSet(db, record.id);
+    const excludedOccurrences = exclusionStartSet(db, record.id);
 
     if (record.kind === 'timed') {
       const durationMs =
@@ -569,11 +574,11 @@ export function listOccurrences(
         continue;
       }
       for (const occurrenceDate of generateRecurrenceDates(rule, startDate, searchFrom, searchTo)) {
-        if (excludedDates.has(occurrenceDate.date)) {
-          continue;
-        }
         const timing = resolveSeriesOccurrence(record, occurrenceDate.date);
         if (timing.kind !== 'timed') {
+          continue;
+        }
+        if (excludedOccurrences.has(occurrenceStartOf(timing))) {
           continue;
         }
         const startMs = DateTime.fromISO(timing.startUtc, { zone: 'utc' }).toMillis();
@@ -595,11 +600,11 @@ export function listOccurrences(
       continue;
     }
     for (const occurrenceDate of generateRecurrenceDates(rule, startDate, searchFrom, searchTo)) {
-      if (excludedDates.has(occurrenceDate.date)) {
-        continue;
-      }
       const timing = resolveSeriesOccurrence(record, occurrenceDate.date);
       if (timing.kind !== 'all_day') {
+        continue;
+      }
+      if (excludedOccurrences.has(occurrenceStartOf(timing))) {
         continue;
       }
       if (timing.endDate <= from || timing.startDate >= to) {
@@ -675,7 +680,7 @@ function nextSeriesOccurrence(
 ): EventOccurrence | null {
   const seriesStart = seriesStartDate(record);
   const startDay = DateTime.fromISO(seriesStart, { zone: 'utc' }).startOf('day');
-  const excludedDates = exclusionDateSet(db, record.id);
+  const excludedOccurrences = exclusionStartSet(db, record.id);
 
   if (record.kind === 'timed') {
     const durationMs = Math.max(
@@ -692,11 +697,11 @@ function nextSeriesOccurrence(
     const searchFrom = fromDate < seriesStart ? seriesStart : fromDate;
     const searchTo = searchHorizon(searchFrom, rule);
     for (const occurrenceDate of generateRecurrenceDates(rule, seriesStart, searchFrom, searchTo)) {
-      if (excludedDates.has(occurrenceDate.date)) {
-        continue;
-      }
       const timing = resolveSeriesOccurrence(record, occurrenceDate.date);
       if (timing.kind !== 'timed') {
+        continue;
+      }
+      if (excludedOccurrences.has(occurrenceStartOf(timing))) {
         continue;
       }
       if (DateTime.fromISO(timing.endUtc, { zone: 'utc' }).toMillis() > now.toMillis()) {
@@ -719,11 +724,11 @@ function nextSeriesOccurrence(
   const searchFrom = fromDate < seriesStart ? seriesStart : fromDate;
   const searchTo = searchHorizon(searchFrom, rule);
   for (const occurrenceDate of generateRecurrenceDates(rule, seriesStart, searchFrom, searchTo)) {
-    if (excludedDates.has(occurrenceDate.date)) {
-      continue;
-    }
     const timing = resolveSeriesOccurrence(record, occurrenceDate.date);
     if (timing.kind !== 'all_day') {
+      continue;
+    }
+    if (excludedOccurrences.has(occurrenceStartOf(timing))) {
       continue;
     }
     if (timing.endDate > today) {
@@ -897,15 +902,34 @@ export function updateEvent(
   return getEvent(db, id);
 }
 
-/** Finds the rule occurrence a scope targets and whether it is excluded. */
+/**
+ * Finds the rule occurrence a scope targets from its occurrence identity and
+ * reports its local date and whether it is excluded.
+ */
 export function findOccurrenceTarget(
   db: Db,
   record: EventRecord,
-  occurrenceDate: string,
+  occurrenceStart: string,
 ): OccurrenceTarget | undefined {
   const rule = record.recurrence;
   if (rule === null) {
     return undefined;
+  }
+  let occurrenceDate: string;
+  if (record.kind === 'all_day') {
+    const parsed = DateTime.fromISO(occurrenceStart, { zone: 'utc' });
+    if (!parsed.isValid || parsed.toISODate() !== occurrenceStart) {
+      return undefined;
+    }
+    occurrenceDate = occurrenceStart;
+  } else {
+    const localDate = DateTime.fromISO(occurrenceStart, { zone: 'utc' })
+      .setZone(record.timezone)
+      .toISODate();
+    if (localDate === null) {
+      return undefined;
+    }
+    occurrenceDate = localDate;
   }
   const start = seriesStartDate(record);
   const match = generateRecurrenceDates(rule, start, occurrenceDate, occurrenceDate).find(
@@ -914,9 +938,14 @@ export function findOccurrenceTarget(
   if (match === undefined) {
     return undefined;
   }
+  const timing = resolveSeriesOccurrence(record, occurrenceDate);
+  if (occurrenceStartOf(timing) !== occurrenceStart) {
+    return undefined;
+  }
   return {
     ordinal: match.ordinal,
-    excluded: findExclusion(db, record.id, occurrenceDate) !== undefined,
+    excluded: findExclusion(db, record.id, occurrenceStart) !== undefined,
+    occurrenceDate,
   };
 }
 
@@ -967,9 +996,6 @@ export function occurrenceEditBase(
     recurrence,
     detachedEventCount: 0,
   };
-  if (timing.kind === 'timed') {
-    return { ...common, ...timing };
-  }
   return { ...common, ...timing };
 }
 
@@ -977,10 +1003,10 @@ export function occurrenceEditBase(
 export function detachOccurrence(
   db: Db,
   series: EventRecord,
-  occurrenceDate: string,
+  occurrenceStart: string,
   fields: EventUpdateFields,
-): EventRecord | undefined {
-  if (findExclusion(db, series.id, occurrenceDate) !== undefined) {
+): { event: EventRecord; series: EventRecord } | undefined {
+  if (findExclusion(db, series.id, occurrenceStart) !== undefined) {
     return undefined;
   }
   const id = randomUUID();
@@ -988,21 +1014,27 @@ export function detachOccurrence(
   db.transaction(() => {
     insertFields(db, id, uid, fields);
     db.prepare(
-      `INSERT INTO series_exclusions (series_id, occurrence_date, detached_event_id)
+      `INSERT INTO series_exclusions (series_id, occurrence_start, detached_event_id)
        VALUES (?, ?, ?)`,
-    ).run(series.id, occurrenceDate, id);
+    ).run(series.id, occurrenceStart, id);
   })();
-  return getEvent(db, id);
+  const event = getEvent(db, id);
+  const updatedSeries = getEvent(db, series.id);
+  if (event === undefined || updatedSeries === undefined) {
+    return undefined;
+  }
+  return { event, series: updatedSeries };
 }
 
 /** Ends the original series before the occurrence and starts the new one there. */
 export function splitSeries(
   db: Db,
   series: EventRecord,
+  occurrenceStart: string,
   occurrenceDate: string,
   ordinal: number,
   fields: EventUpdateFields,
-): EventRecord | undefined {
+): { event: EventRecord; series: EventRecord | null } | undefined {
   const rule = series.recurrence;
   if (rule === null) {
     return undefined;
@@ -1015,15 +1047,22 @@ export function splitSeries(
     db.prepare(
       `UPDATE series_exclusions
        SET series_id = ?
-       WHERE series_id = ? AND occurrence_date >= ?`,
-    ).run(id, series.id, occurrenceDate);
+       WHERE series_id = ? AND occurrence_start >= ?`,
+    ).run(id, series.id, occurrenceStart);
     if (truncated === null) {
       db.prepare<[string]>('DELETE FROM events WHERE id = ?').run(series.id);
     } else {
       setEventRecurrence(db, series.id, truncated);
     }
   })();
-  return getEvent(db, id);
+  const event = getEvent(db, id);
+  if (event === undefined) {
+    return undefined;
+  }
+  return {
+    event,
+    series: truncated === null ? null : (getEvent(db, series.id) ?? null),
+  };
 }
 
 /** Deletes an event or whole series and keeps what undo needs to restore it. */
@@ -1034,14 +1073,14 @@ export function captureDeleteSnapshot(db: Db, id: string): UndoSnapshot | undefi
   }
   const exclusions = existing.isSeries ? listExclusions(db, existing.id) : [];
   const originLinks = db
-    .prepare<[string], { series_id: string; occurrence_date: string }>(
-      `SELECT series_id, occurrence_date
+    .prepare<[string], { series_id: string; occurrence_start: string }>(
+      `SELECT series_id, occurrence_start
        FROM series_exclusions
        WHERE detached_event_id = ?
-       ORDER BY series_id, occurrence_date`,
+       ORDER BY series_id, occurrence_start`,
     )
     .all(id)
-    .map((row) => ({ seriesId: row.series_id, occurrenceDate: row.occurrence_date }));
+    .map((row) => ({ seriesId: row.series_id, occurrenceStart: row.occurrence_start }));
   db.prepare<[string]>('DELETE FROM events WHERE id = ?').run(id);
   return { kind: 'event', event: existing, exclusions, originLinks };
 }
@@ -1050,23 +1089,24 @@ export function captureDeleteSnapshot(db: Db, id: string): UndoSnapshot | undefi
 export function excludeOccurrence(
   db: Db,
   seriesId: string,
-  occurrenceDate: string,
+  occurrenceStart: string,
 ): UndoSnapshot | undefined {
   const series = getEvent(db, seriesId);
   if (series === undefined || series.recurrence === null) {
     return undefined;
   }
   db.prepare(
-    `INSERT INTO series_exclusions (series_id, occurrence_date, detached_event_id)
+    `INSERT INTO series_exclusions (series_id, occurrence_start, detached_event_id)
      VALUES (?, ?, NULL)`,
-  ).run(seriesId, occurrenceDate);
-  return { kind: 'exclusion', seriesId, occurrenceDate };
+  ).run(seriesId, occurrenceStart);
+  return { kind: 'exclusion', seriesId, occurrenceStart };
 }
 
 /** Ends a series before an occurrence when deleting with "this and following". */
 export function deleteFollowing(
   db: Db,
   series: EventRecord,
+  occurrenceStart: string,
   occurrenceDate: string,
   ordinal: number,
 ): UndoSnapshot | undefined {
@@ -1079,12 +1119,12 @@ export function deleteFollowing(
     return captureDeleteSnapshot(db, series.id);
   }
   const removed = listExclusions(db, series.id).filter(
-    (exclusion) => exclusion.occurrenceDate >= occurrenceDate,
+    (exclusion) => exclusion.occurrenceStart >= occurrenceStart,
   );
   db.transaction(() => {
-    db.prepare('DELETE FROM series_exclusions WHERE series_id = ? AND occurrence_date >= ?').run(
+    db.prepare('DELETE FROM series_exclusions WHERE series_id = ? AND occurrence_start >= ?').run(
       series.id,
-      occurrenceDate,
+      occurrenceStart,
     );
     setEventRecurrence(db, series.id, truncated);
   })();
@@ -1136,7 +1176,7 @@ export function applyUndo(db: Db, snapshot: UndoSnapshot): UndoApplyResult {
           insertExclusion(
             db,
             exclusion.seriesId,
-            exclusion.occurrenceDate,
+            exclusion.occurrenceStart,
             existingDetachedId(db, exclusion.detachedEventId),
           );
         }
@@ -1145,8 +1185,8 @@ export function applyUndo(db: Db, snapshot: UndoSnapshot): UndoApplyResult {
         db.prepare(
           `UPDATE series_exclusions
            SET detached_event_id = ?
-           WHERE series_id = ? AND occurrence_date = ? AND detached_event_id IS NULL`,
-        ).run(restored.id, link.seriesId, link.occurrenceDate);
+           WHERE series_id = ? AND occurrence_start = ? AND detached_event_id IS NULL`,
+        ).run(restored.id, link.seriesId, link.occurrenceStart);
       }
       return { ok: true, event: getEvent(db, snapshot.event.id) as EventRecord };
     } catch {
@@ -1159,14 +1199,14 @@ export function applyUndo(db: Db, snapshot: UndoSnapshot): UndoApplyResult {
     if (series === undefined) {
       return { ok: false, reason: 'undo_conflict' };
     }
-    const exclusion = findExclusion(db, snapshot.seriesId, snapshot.occurrenceDate);
+    const exclusion = findExclusion(db, snapshot.seriesId, snapshot.occurrenceStart);
     if (exclusion !== undefined) {
       if (exclusion.detachedEventId !== null) {
         return { ok: false, reason: 'undo_conflict' };
       }
-      db.prepare('DELETE FROM series_exclusions WHERE series_id = ? AND occurrence_date = ?').run(
+      db.prepare('DELETE FROM series_exclusions WHERE series_id = ? AND occurrence_start = ?').run(
         snapshot.seriesId,
-        snapshot.occurrenceDate,
+        snapshot.occurrenceStart,
       );
     }
     return { ok: true, event: getEvent(db, snapshot.seriesId) as EventRecord };
@@ -1182,7 +1222,7 @@ export function applyUndo(db: Db, snapshot: UndoSnapshot): UndoApplyResult {
       insertExclusion(
         db,
         snapshot.seriesId,
-        exclusion.occurrenceDate,
+        exclusion.occurrenceStart,
         existingDetachedId(db, exclusion.detachedEventId),
       );
     }

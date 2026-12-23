@@ -220,8 +220,8 @@ test('the Day view lays out timed, overlapping, overnight, and all-day events', 
 
   await allDay.click();
   const allDayDialog = page.getByRole('dialog', { name: 'Edit event' });
-  await expect(allDayDialog.getByLabel('Start', { exact: true })).toHaveValue('2026-12-23');
-  await expect(allDayDialog.getByLabel('End', { exact: true })).toHaveValue('2026-12-26');
+  await expect(allDayDialog.getByLabel('Start date', { exact: true })).toHaveValue('2026-12-23');
+  await expect(allDayDialog.getByLabel('End date', { exact: true })).toHaveValue('2026-12-26');
 });
 
 test('clicking an empty Day slot opens a prefilled dialog and saving shows the event there', async ({
@@ -234,8 +234,10 @@ test('clicking an empty Day slot opens a prefilled dialog and saving shows the e
 
   const dialog = page.getByRole('dialog', { name: 'New event' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel('Start', { exact: true })).toHaveValue('2026-12-23T10:00');
-  await expect(dialog.getByLabel('End', { exact: true })).toHaveValue('2026-12-23T11:00');
+  await expect(dialog.getByLabel('Start date', { exact: true })).toHaveValue('2026-12-23');
+  await expect(dialog.getByLabel('Start time', { exact: true })).toHaveValue('10:00');
+  await expect(dialog.getByLabel('End date', { exact: true })).toHaveValue('2026-12-23');
+  await expect(dialog.getByLabel('End time', { exact: true })).toHaveValue('11:00');
 
   await dialog.getByLabel('Title', { exact: true }).fill('Lunch with team');
   await dialog.getByRole('button', { name: 'Save' }).click();

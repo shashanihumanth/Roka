@@ -4,7 +4,6 @@ import { DateTime } from 'luxon';
 import ical, { type VEvent } from 'node-ical';
 import {
   isValidTimeZone,
-  resolveSeriesOccurrence,
   type EventTiming,
   type ICalendarEventData,
   type RecurrenceEnd,
@@ -119,15 +118,11 @@ function repeatingFor(
         : DateTime.fromISO(rule.end.date, { zone: timing.timezone }).endOf('day');
   }
   if (exclusions.length > 0) {
-    repeating.exclude = exclusions.map((date) => {
+    repeating.exclude = exclusions.map((occurrenceStart) => {
       if (timing.kind === 'all_day') {
-        return DateTime.fromISO(date, { zone: 'utc' });
+        return DateTime.fromISO(occurrenceStart, { zone: 'utc' });
       }
-      const occurrence = resolveSeriesOccurrence(timing, date);
-      if (occurrence.kind !== 'timed') {
-        throw new Error(`The excluded occurrence "${date}" could not be resolved.`);
-      }
-      return DateTime.fromISO(occurrence.startUtc, { zone: 'utc' }).setZone(timing.timezone);
+      return DateTime.fromISO(occurrenceStart, { zone: 'utc' }).setZone(timing.timezone);
     });
   }
   return repeating;
@@ -192,19 +187,11 @@ function parameterText(value: unknown): string {
   return '';
 }
 
-function localDateString(date: Date): string {
+export function localDateString(date: Date): string {
   const year = String(date.getFullYear()).padStart(4, '0');
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
-}
-
-function localDateOfInstant(date: Date, timezone: string): string {
-  const formatted = DateTime.fromJSDate(date, { zone: 'utc' }).setZone(timezone).toISODate();
-  if (formatted === null) {
-    throw new Error('The occurrence date could not be read from the iCalendar file.');
-  }
-  return formatted;
 }
 
 function timezoneFor(start: Date & { tz?: string }): string {
@@ -376,11 +363,7 @@ function exclusionsFor(event: VEvent, timing: EventTiming): string[] {
     if (value === undefined) {
       continue;
     }
-    dates.add(
-      timing.kind === 'all_day'
-        ? localDateString(value)
-        : localDateOfInstant(value, timing.timezone),
-    );
+    dates.add(timing.kind === 'all_day' ? localDateString(value) : value.toISOString());
   }
   return [...dates].sort();
 }

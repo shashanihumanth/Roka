@@ -125,10 +125,13 @@ describe('occurrence scope API', () => {
       server,
       series.id,
       { title: 'Team sync moved', location: 'Room 2' },
-      '?scope=this&occurrence=2026-12-25',
+      '?scope=this&occurrenceStart=2026-12-25T10:00:00.000Z',
     );
     expect(response.status).toBe(200);
-    const detached = (await response.json()) as EventRecord;
+    const { event: detached, series: updatedSeries } = (await response.json()) as {
+      event: EventRecord;
+      series: EventRecord;
+    };
     expect(detached).toMatchObject({
       title: 'Team sync moved',
       location: 'Room 2',
@@ -141,8 +144,8 @@ describe('occurrence scope API', () => {
     expect(detached.id).not.toBe(series.id);
     expect(detached.uid).not.toBe(series.uid);
 
-    const updatedSeries = await getEvent(server, series.id);
     expect(updatedSeries).toMatchObject({
+      id: series.id,
       title: 'Team sync',
       isSeries: true,
       detachedEventCount: 1,
@@ -181,10 +184,10 @@ describe('occurrence scope API', () => {
       server,
       series.id,
       { title: 'Detached one' },
-      '?scope=this&occurrence=2026-12-23',
+      '?scope=this&occurrenceStart=2026-12-23T10:00:00.000Z',
     );
     expect(detachedResponse.status).toBe(200);
-    const detached = (await detachedResponse.json()) as EventRecord;
+    const { event: detached } = (await detachedResponse.json()) as { event: EventRecord };
 
     const response = await patchEvent(
       server,
@@ -193,7 +196,7 @@ describe('occurrence scope API', () => {
         title: 'Team sync v2',
         recurrence: { frequency: 'daily', interval: 1, end: { kind: 'never' } },
       },
-      '?scope=all&occurrence=2026-12-23',
+      '?scope=all',
     );
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
@@ -226,26 +229,29 @@ describe('occurrence scope API', () => {
     const excludedBefore = await deleteEvent(
       server,
       series.id,
-      '?scope=this&occurrence=2026-12-22',
+      '?scope=this&occurrenceStart=2026-12-22T09:00:00.000Z',
     );
     expect(excludedBefore.status).toBe(200);
     const detachedResponse = await patchEvent(
       server,
       series.id,
       { title: 'Detached fourth' },
-      '?scope=this&occurrence=2026-12-24',
+      '?scope=this&occurrenceStart=2026-12-24T09:00:00.000Z',
     );
     expect(detachedResponse.status).toBe(200);
-    const detached = (await detachedResponse.json()) as EventRecord;
+    const { event: detached } = (await detachedResponse.json()) as { event: EventRecord };
 
     const response = await patchEvent(
       server,
       series.id,
       { title: 'Counted rest' },
-      '?scope=following&occurrence=2026-12-23',
+      '?scope=following&occurrenceStart=2026-12-23T09:00:00.000Z',
     );
     expect(response.status).toBe(200);
-    const rest = (await response.json()) as EventRecord;
+    const { event: rest, series: originalFromResponse } = (await response.json()) as {
+      event: EventRecord;
+      series: EventRecord;
+    };
     expect(rest.id).not.toBe(series.id);
     expect(rest.uid).not.toBe(series.uid);
     expect(rest).toMatchObject({
@@ -261,7 +267,7 @@ describe('occurrence scope API', () => {
     });
     expect(rest.detachedEventCount).toBe(1);
 
-    const original = await getEvent(server, series.id);
+    const original = originalFromResponse;
     expect(original.title).toBe('Counted');
     expect(original.recurrence).toEqual({
       frequency: 'daily',
@@ -294,17 +300,17 @@ describe('occurrence scope API', () => {
     const server = await start();
     const series = await createEvent(server, weeklySeries());
 
-    await deleteEvent(server, series.id, '?scope=this&occurrence=2026-12-23');
-    await deleteEvent(server, series.id, '?scope=this&occurrence=2027-01-01');
+    await deleteEvent(server, series.id, '?scope=this&occurrenceStart=2026-12-23T10:00:00.000Z');
+    await deleteEvent(server, series.id, '?scope=this&occurrenceStart=2027-01-01T10:00:00.000Z');
 
     const response = await patchEvent(
       server,
       series.id,
       { title: 'Later sync' },
-      '?scope=following&occurrence=2026-12-28',
+      '?scope=following&occurrenceStart=2026-12-28T10:00:00.000Z',
     );
     expect(response.status).toBe(200);
-    const rest = (await response.json()) as EventRecord;
+    const { event: rest } = (await response.json()) as { event: EventRecord };
     expect(rest.recurrence).toEqual({
       frequency: 'weekly',
       interval: 1,
@@ -336,7 +342,11 @@ describe('occurrence scope API', () => {
     const server = await start();
     const series = await createEvent(server, weeklySeries());
 
-    const deletion = await deleteEvent(server, series.id, '?scope=this&occurrence=2026-12-25');
+    const deletion = await deleteEvent(
+      server,
+      series.id,
+      '?scope=this&occurrenceStart=2026-12-25T10:00:00.000Z',
+    );
     expect(deletion.status).toBe(200);
     const { undoToken } = (await deletion.json()) as { undoToken: string };
     await expect(getEvent(server, series.id)).resolves.toMatchObject({
@@ -368,17 +378,21 @@ describe('occurrence scope API', () => {
   it('ends a series before an occurrence on This and following delete, keeps detached events, and undo restores exclusions', async () => {
     const server = await start();
     const series = await createEvent(server, dailyCounted());
-    await deleteEvent(server, series.id, '?scope=this&occurrence=2026-12-22');
+    await deleteEvent(server, series.id, '?scope=this&occurrenceStart=2026-12-22T09:00:00.000Z');
     const detachedResponse = await patchEvent(
       server,
       series.id,
       { title: 'Detached fourth' },
-      '?scope=this&occurrence=2026-12-24',
+      '?scope=this&occurrenceStart=2026-12-24T09:00:00.000Z',
     );
     expect(detachedResponse.status).toBe(200);
-    const detached = (await detachedResponse.json()) as EventRecord;
+    const { event: detached } = (await detachedResponse.json()) as { event: EventRecord };
 
-    const deletion = await deleteEvent(server, series.id, '?scope=following&occurrence=2026-12-23');
+    const deletion = await deleteEvent(
+      server,
+      series.id,
+      '?scope=following&occurrenceStart=2026-12-23T09:00:00.000Z',
+    );
     expect(deletion.status).toBe(200);
     const { undoToken } = (await deletion.json()) as { undoToken: string };
 
@@ -429,12 +443,12 @@ describe('occurrence scope API', () => {
       server,
       series.id,
       { title: 'Detached fourth' },
-      '?scope=this&occurrence=2026-12-24',
+      '?scope=this&occurrenceStart=2026-12-24T09:00:00.000Z',
     );
     expect(detachedResponse.status).toBe(200);
-    const detached = (await detachedResponse.json()) as EventRecord;
+    const { event: detached } = (await detachedResponse.json()) as { event: EventRecord };
 
-    const deletion = await deleteEvent(server, series.id, '?scope=all&occurrence=2026-12-24');
+    const deletion = await deleteEvent(server, series.id, '?scope=all');
     expect(deletion.status).toBe(200);
     const { undoToken } = (await deletion.json()) as { undoToken: string };
 
@@ -474,10 +488,10 @@ describe('occurrence scope API', () => {
       server,
       series.id,
       { title: 'Detached fourth' },
-      '?scope=this&occurrence=2026-12-24',
+      '?scope=this&occurrenceStart=2026-12-24T09:00:00.000Z',
     );
     expect(detachedResponse.status).toBe(200);
-    const detached = (await detachedResponse.json()) as EventRecord;
+    const { event: detached } = (await detachedResponse.json()) as { event: EventRecord };
     await expect(getEvent(server, series.id)).resolves.toMatchObject({ detachedEventCount: 1 });
 
     const deletion = await deleteEvent(server, detached.id);
@@ -515,35 +529,83 @@ describe('occurrence scope API', () => {
       endUtc: '2026-12-23T13:00:00.000Z',
     });
 
-    const responses = [
-      await patchEvent(server, series.id, { title: 'x' }, '?scope=bogus&occurrence=2026-12-25'),
-      await patchEvent(server, series.id, { title: 'x' }, '?scope=this'),
-      await patchEvent(server, series.id, { title: 'x' }, '?scope=this&occurrence=2026-12-24'),
-      await patchEvent(
-        server,
-        series.id,
-        { recurrence: { frequency: 'daily', interval: 1, end: { kind: 'never' } } },
-        '?scope=this&occurrence=2026-12-25',
-      ),
-      await patchEvent(server, standalone.id, { title: 'x' }, '?scope=this&occurrence=2026-12-23'),
-      await deleteEvent(server, series.id, '?scope=this&occurrence=2026-12-24'),
-      await deleteEvent(server, series.id, '?scope=following&occurrence=2026-12-24'),
-      await deleteEvent(server, standalone.id, '?scope=following&occurrence=2026-12-23'),
+    const responses: [Response, number][] = [
+      [
+        await patchEvent(
+          server,
+          series.id,
+          { title: 'x' },
+          '?scope=bogus&occurrenceStart=2026-12-25T10:00:00.000Z',
+        ),
+        400,
+      ],
+      [await patchEvent(server, series.id, { title: 'x' }, '?scope=this'), 400],
+      [
+        await patchEvent(
+          server,
+          series.id,
+          { title: 'x' },
+          '?scope=this&occurrenceStart=2026-12-24T10:00:00.000Z',
+        ),
+        409,
+      ],
+      [
+        await patchEvent(
+          server,
+          series.id,
+          { recurrence: { frequency: 'daily', interval: 1, end: { kind: 'never' } } },
+          '?scope=this&occurrenceStart=2026-12-25T10:00:00.000Z',
+        ),
+        400,
+      ],
+      [
+        await patchEvent(
+          server,
+          standalone.id,
+          { title: 'x' },
+          '?scope=this&occurrenceStart=2026-12-23T12:00:00.000Z',
+        ),
+        409,
+      ],
+      [
+        await deleteEvent(
+          server,
+          series.id,
+          '?scope=this&occurrenceStart=2026-12-24T10:00:00.000Z',
+        ),
+        409,
+      ],
+      [
+        await deleteEvent(
+          server,
+          series.id,
+          '?scope=following&occurrenceStart=2026-12-24T10:00:00.000Z',
+        ),
+        409,
+      ],
+      [
+        await deleteEvent(
+          server,
+          standalone.id,
+          '?scope=following&occurrenceStart=2026-12-23T12:00:00.000Z',
+        ),
+        409,
+      ],
     ];
-    for (const response of responses) {
-      expect(response.status).toBe(400);
+    for (const [response, status] of responses) {
+      expect(response.status).toBe(status);
       const payload = (await response.json()) as { error?: unknown };
       expect(typeof payload.error).toBe('string');
     }
 
-    await deleteEvent(server, series.id, '?scope=this&occurrence=2026-12-25');
+    await deleteEvent(server, series.id, '?scope=this&occurrenceStart=2026-12-25T10:00:00.000Z');
     const repeat = await patchEvent(
       server,
       series.id,
       { title: 'x' },
-      '?scope=this&occurrence=2026-12-25',
+      '?scope=this&occurrenceStart=2026-12-25T10:00:00.000Z',
     );
-    expect(repeat.status).toBe(400);
+    expect(repeat.status).toBe(409);
     await expect(getEvent(server, series.id)).resolves.toMatchObject({
       title: 'Team sync',
       detachedEventCount: 0,
@@ -560,19 +622,23 @@ describe('occurrence scope API', () => {
       server,
       series.id,
       { title: 'Detached Friday' },
-      '?scope=this&occurrence=2026-12-25',
+      '?scope=this&occurrenceStart=2026-12-25T10:00:00.000Z',
     );
     expect(detachedResponse.status).toBe(200);
-    const detached = (await detachedResponse.json()) as EventRecord;
+    const { event: detached } = (await detachedResponse.json()) as { event: EventRecord };
 
     const response = await patchEvent(
       server,
       series.id,
       { title: 'Whole series rest' },
-      '?scope=following&occurrence=2026-12-23',
+      '?scope=following&occurrenceStart=2026-12-23T10:00:00.000Z',
     );
     expect(response.status).toBe(200);
-    const rest = (await response.json()) as EventRecord;
+    const { event: rest, series: originalSeries } = (await response.json()) as {
+      event: EventRecord;
+      series: EventRecord | null;
+    };
+    expect(originalSeries).toBeNull();
     expect(rest.id).not.toBe(series.id);
     expect(rest.uid).not.toBe(series.uid);
     expect(rest).toMatchObject({
@@ -615,10 +681,10 @@ describe('occurrence scope API', () => {
       server,
       series.id,
       { title: 'Detached day', location: 'Home' },
-      '?scope=this&occurrence=2026-12-30',
+      '?scope=this&occurrenceStart=2026-12-30',
     );
     expect(response.status).toBe(200);
-    const detached = (await response.json()) as EventRecord;
+    const { event: detached } = (await response.json()) as { event: EventRecord };
     expect(detached).toMatchObject({
       title: 'Detached day',
       location: 'Home',
@@ -654,7 +720,11 @@ describe('occurrence scope API', () => {
     });
     expect(settings.status).toBe(200);
     const series = await createEvent(first, weeklySeries());
-    const deletion = await deleteEvent(first, series.id, '?scope=this&occurrence=2026-12-25');
+    const deletion = await deleteEvent(
+      first,
+      series.id,
+      '?scope=this&occurrenceStart=2026-12-25T10:00:00.000Z',
+    );
     expect(deletion.status).toBe(200);
     const { undoToken } = (await deletion.json()) as { undoToken: string };
     await first.stop();
@@ -678,7 +748,11 @@ describe('occurrence scope API', () => {
   it('expires occurrence undo after five seconds', async () => {
     const server = await start();
     const series = await createEvent(server, weeklySeries());
-    const deletion = await deleteEvent(server, series.id, '?scope=this&occurrence=2026-12-25');
+    const deletion = await deleteEvent(
+      server,
+      series.id,
+      '?scope=this&occurrenceStart=2026-12-25T10:00:00.000Z',
+    );
     expect(deletion.status).toBe(200);
     const { undoToken } = (await deletion.json()) as { undoToken: string };
 

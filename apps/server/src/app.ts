@@ -11,6 +11,8 @@ import {
   validateEventUpdate,
   validateOccurrenceScope,
   validateSettingsPatch,
+  type OccurrenceScope,
+  type EventRecord,
   type HealthResponse,
 } from '@roka/core';
 import type { BackupScheduler } from './backup.js';
@@ -37,6 +39,7 @@ import {
   searchEvents,
   splitSeries,
   updateEvent,
+  type OccurrenceTarget,
 } from './events.js';
 import { exportAllCalendarsFile, exportCalendarFile, type ExportFile } from './export.js';
 import {
@@ -57,6 +60,61 @@ interface ErrorBody {
 
 function errorBody(code: string, message: string): ErrorBody {
   return { error: message, code };
+}
+
+type ScopeResolution =
+  | { ok: false; status: number; code: string; message: string }
+  | { ok: true; scope: 'all'; occurrenceStart: null; target: null }
+  | {
+      ok: true;
+      scope: Exclude<OccurrenceScope, 'all'>;
+      occurrenceStart: string;
+      target: OccurrenceTarget;
+    };
+
+/**
+ * Resolves the scope and occurrence identity shared by occurrence edits and
+ * deletes, so both routes answer validation and conflict errors alike.
+ */
+function resolveOccurrenceScope(
+  db: Db,
+  existing: EventRecord,
+  query: Record<string, unknown>,
+): ScopeResolution {
+  const scope = validateOccurrenceScope(query['scope'], query['occurrenceStart'], existing.kind);
+  if (!scope.ok) {
+    return { ok: false, status: 400, code: 'invalid_scope', message: scope.error };
+  }
+  if (scope.value.scope === 'all') {
+    return { ok: true, scope: 'all', occurrenceStart: null, target: null };
+  }
+  if (existing.recurrence === null) {
+    return {
+      ok: false,
+      status: 409,
+      code: 'invalid_scope',
+      message: 'Occurrence scopes apply only to a series.',
+    };
+  }
+  const occurrenceStart = scope.value.occurrenceStart;
+  if (occurrenceStart === null) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'invalid_scope',
+      message: 'occurrenceStart is required for this scope.',
+    };
+  }
+  const target = findOccurrenceTarget(db, existing, occurrenceStart);
+  if (target === undefined || (scope.value.scope === 'this' && target.excluded)) {
+    return {
+      ok: false,
+      status: 409,
+      code: 'occurrence_not_found',
+      message: 'That occurrence does not exist in the series.',
+    };
+  }
+  return { ok: true, scope: scope.value.scope, occurrenceStart, target };
 }
 
 export interface BuildAppOptions {
@@ -189,16 +247,11 @@ export function buildApp(db: Db, options: BuildAppOptions = {}): FastifyInstance
       return reply.code(404).send(errorBody('event_not_found', 'That event does not exist.'));
     }
     const query = request.query as Record<string, unknown>;
-    const scope = validateOccurrenceScope(query['scope'], query['occurrence']);
+    const scope = resolveOccurrenceScope(db, existing, query);
     if (!scope.ok) {
-      return reply.code(400).send(errorBody('invalid_scope', scope.error));
+      return reply.code(scope.status).send(errorBody(scope.code, scope.message));
     }
-    if (scope.value.scope === 'all' || existing.recurrence === null) {
-      if (scope.value.scope !== 'all' && existing.recurrence === null) {
-        return reply
-          .code(400)
-          .send(errorBody('invalid_scope', 'Occurrence scopes apply only to a series.'));
-      }
+    if (scope.scope === 'all') {
       const result = validateEventUpdate(request.body, existing, displayTimeZone());
       if (!result.ok) {
         return reply.code(400).send(errorBody('invalid_event', result.error));
@@ -215,26 +268,24 @@ export function buildApp(db: Db, options: BuildAppOptions = {}): FastifyInstance
       return updated;
     }
 
-    const occurrenceDate = scope.value.occurrenceDate as string;
-    const target = findOccurrenceTarget(db, existing, occurrenceDate);
-    if (target === undefined || (scope.value.scope === 'this' && target.excluded)) {
-      return reply
-        .code(400)
-        .send(errorBody('occurrence_not_found', 'That occurrence does not exist in the series.'));
-    }
+    const { occurrenceStart, target } = scope;
+    const occurrenceDate = target.occurrenceDate;
     const base =
-      scope.value.scope === 'this'
+      scope.scope === 'this'
         ? occurrenceEditBase(existing, occurrenceDate, null)
         : occurrenceEditBase(
             existing,
             occurrenceDate,
-            followingRule(existing.recurrence, target.ordinal),
+            followingRule(
+              existing.recurrence as NonNullable<EventRecord['recurrence']>,
+              target.ordinal,
+            ),
           );
     const result = validateEventUpdate(request.body, base, displayTimeZone());
     if (!result.ok) {
       return reply.code(400).send(errorBody('invalid_event', result.error));
     }
-    if (scope.value.scope === 'this' && result.value.recurrence !== null) {
+    if (scope.scope === 'this' && result.value.recurrence !== null) {
       return reply
         .code(400)
         .send(
@@ -247,9 +298,9 @@ export function buildApp(db: Db, options: BuildAppOptions = {}): FastifyInstance
         .send(errorBody('invalid_calendar', 'calendarId must name an existing calendar.'));
     }
     const saved =
-      scope.value.scope === 'this'
-        ? detachOccurrence(db, existing, occurrenceDate, result.value)
-        : splitSeries(db, existing, occurrenceDate, target.ordinal, result.value);
+      scope.scope === 'this'
+        ? detachOccurrence(db, existing, occurrenceStart, result.value)
+        : splitSeries(db, existing, occurrenceStart, occurrenceDate, target.ordinal, result.value);
     if (saved === undefined) {
       return reply
         .code(409)
@@ -264,29 +315,19 @@ export function buildApp(db: Db, options: BuildAppOptions = {}): FastifyInstance
       return reply.code(404).send(errorBody('event_not_found', 'That event does not exist.'));
     }
     const query = request.query as Record<string, unknown>;
-    const scope = validateOccurrenceScope(query['scope'], query['occurrence']);
+    const scope = resolveOccurrenceScope(db, existing, query);
     if (!scope.ok) {
-      return reply.code(400).send(errorBody('invalid_scope', scope.error));
+      return reply.code(scope.status).send(errorBody(scope.code, scope.message));
     }
     let snapshot;
-    if (scope.value.scope === 'all') {
+    if (scope.scope === 'all') {
       snapshot = captureDeleteSnapshot(db, existing.id);
-    } else if (existing.recurrence === null) {
-      return reply
-        .code(400)
-        .send(errorBody('invalid_scope', 'Occurrence scopes apply only to a series.'));
     } else {
-      const occurrenceDate = scope.value.occurrenceDate as string;
-      const target = findOccurrenceTarget(db, existing, occurrenceDate);
-      if (target === undefined || (scope.value.scope === 'this' && target.excluded)) {
-        return reply
-          .code(400)
-          .send(errorBody('occurrence_not_found', 'That occurrence does not exist in the series.'));
-      }
+      const { occurrenceStart, target } = scope;
       snapshot =
-        scope.value.scope === 'this'
-          ? excludeOccurrence(db, existing.id, occurrenceDate)
-          : deleteFollowing(db, existing, occurrenceDate, target.ordinal);
+        scope.scope === 'this'
+          ? excludeOccurrence(db, existing.id, occurrenceStart)
+          : deleteFollowing(db, existing, occurrenceStart, target.occurrenceDate, target.ordinal);
     }
     if (snapshot === undefined) {
       return reply.code(404).send(errorBody('event_not_found', 'That event does not exist.'));

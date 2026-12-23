@@ -104,33 +104,56 @@ export const OCCURRENCE_SCOPES = ['this', 'following', 'all'] as const;
 export type OccurrenceScope = (typeof OCCURRENCE_SCOPES)[number];
 
 /**
- * Validates the scope and occurrence date supplied with an occurrence edit or
- * delete. `all` is the default, and `this` and `following` need a date.
+ * Validates the scope and occurrence identity supplied with an occurrence edit
+ * or delete. `all` is the default, and `this` and `following` need the
+ * occurrence's original start: a UTC instant for a timed series or an ISO date
+ * for an all-day series.
  */
 export function validateOccurrenceScope(
   scope: unknown,
-  occurrence: unknown,
-): ValidationResult<{ scope: OccurrenceScope; occurrenceDate: string | null }> {
+  occurrenceStart: unknown,
+  kind: EventKind,
+): ValidationResult<{ scope: OccurrenceScope; occurrenceStart: string | null }> {
   const value = scope === undefined ? 'all' : scope;
   if (!(OCCURRENCE_SCOPES as readonly unknown[]).includes(value)) {
     return { ok: false, error: 'scope must be "this", "following", or "all".' };
   }
   const parsedScope = value as OccurrenceScope;
   if (parsedScope === 'all') {
-    if (occurrence !== undefined && occurrence !== null) {
-      if (typeof occurrence !== 'string' || !isValidIsoDate(occurrence)) {
-        return { ok: false, error: 'occurrence must be a valid YYYY-MM-DD date.' };
+    if (occurrenceStart !== undefined && occurrenceStart !== null) {
+      if (kind === 'timed') {
+        if (normaliseInstant(occurrenceStart) === undefined) {
+          return {
+            ok: false,
+            error: 'occurrenceStart must be a valid ISO 8601 instant for a timed series.',
+          };
+        }
+      } else if (typeof occurrenceStart !== 'string' || !isValidIsoDate(occurrenceStart)) {
+        return {
+          ok: false,
+          error: 'occurrenceStart must be a valid YYYY-MM-DD date for an all-day series.',
+        };
       }
     }
-    return { ok: true, value: { scope: 'all', occurrenceDate: null } };
+    return { ok: true, value: { scope: 'all', occurrenceStart: null } };
   }
-  if (typeof occurrence !== 'string' || !isValidIsoDate(occurrence)) {
+  if (kind === 'timed') {
+    const normalized = normaliseInstant(occurrenceStart);
+    if (normalized === undefined) {
+      return {
+        ok: false,
+        error: 'occurrenceStart must be a valid ISO 8601 instant for a timed series.',
+      };
+    }
+    return { ok: true, value: { scope: parsedScope, occurrenceStart: normalized } };
+  }
+  if (typeof occurrenceStart !== 'string' || !isValidIsoDate(occurrenceStart)) {
     return {
       ok: false,
-      error: 'occurrence must be a valid YYYY-MM-DD date for this scope.',
+      error: 'occurrenceStart must be a valid YYYY-MM-DD date for an all-day series.',
     };
   }
-  return { ok: true, value: { scope: parsedScope, occurrenceDate: occurrence } };
+  return { ok: true, value: { scope: parsedScope, occurrenceStart } };
 }
 
 const CREATE_KEYS = new Set([
@@ -145,8 +168,6 @@ const CREATE_KEYS = new Set([
   'endDate',
   'recurrence',
 ]);
-const PATCH_KEYS = CREATE_KEYS;
-
 type JsonRecord = Record<string, unknown>;
 
 function isJsonRecord(value: unknown): value is JsonRecord {
@@ -311,7 +332,7 @@ export function validateEventUpdate(
   if (Object.keys(input).length === 0) {
     return { ok: false, error: 'At least one event field is required.' };
   }
-  const unknownKey = rejectUnknownKeys(input, PATCH_KEYS);
+  const unknownKey = rejectUnknownKeys(input, CREATE_KEYS);
   if (unknownKey !== undefined) {
     return { ok: false, error: unknownKey };
   }

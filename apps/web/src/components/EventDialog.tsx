@@ -8,10 +8,12 @@ import {
   type EventRecord,
   type OccurrenceScope,
   type RecurrenceRule,
+  type Settings,
 } from '@roka/core';
 import {
   createEvent,
   deleteEvent,
+  eventFromUpdateResult,
   updateEvent,
   type DeleteEventResult,
   type EventPatchInput,
@@ -20,8 +22,6 @@ import {
 import { Button } from './ui/Button';
 import { CALENDAR_VIEW_SELECTOR, restoreDialogFocus } from '../lib/focus';
 import { OccurrenceScopePrompt } from './OccurrenceScopePrompt';
-
-const DATETIME_FORMAT = "yyyy-MM-dd'T'HH:mm";
 
 type RepeatChoice = 'never' | RecurrenceRule['frequency'];
 type EndChoice = RecurrenceRule['end']['kind'];
@@ -58,6 +58,7 @@ interface EventDialogProps {
   opener: HTMLElement | null;
   calendars: CalendarSummary[];
   displayTimezone: string;
+  timeFormat: Settings['timeFormat'];
   onClose: () => void;
   onSaved: (event: EventRecord, mode: 'create' | 'edit') => void;
   onDeleted: (event: EventRecord, result: DeleteEventResult) => void;
@@ -69,6 +70,8 @@ interface FormValues {
   allDay: boolean;
   start: string;
   end: string;
+  startTime: string;
+  endTime: string;
   location: string;
   description: string;
   timezone: string;
@@ -84,10 +87,73 @@ interface FieldErrors {
   calendarId?: string;
   start?: string;
   end?: string;
+  startTime?: string;
+  endTime?: string;
   repeatInterval?: string;
   weekdays?: string;
   endDate?: string;
   endCount?: string;
+}
+
+function formatTimeField(hour: number, minute: number, timeFormat: Settings['timeFormat']): string {
+  const paddedMinute = String(minute).padStart(2, '0');
+  if (timeFormat === '12h') {
+    const period = hour < 12 ? 'AM' : 'PM';
+    const hour12 = hour % 12 === 0 ? 12 : hour % 12;
+    return `${hour12}:${paddedMinute} ${period}`;
+  }
+  return `${String(hour).padStart(2, '0')}:${paddedMinute}`;
+}
+
+/**
+ * Reads a typed wall-clock time. Both 24-hour ("14:30") and 12-hour
+ * ("2:30 PM") input are accepted, whatever clock the settings display.
+ */
+function parseTimeText(value: string): { hour: number; minute: number } | null {
+  const trimmed = value.trim();
+  const twentyFour = /^(\d{1,2}):(\d{2})$/.exec(trimmed);
+  if (twentyFour !== null) {
+    const hour = Number(twentyFour[1]);
+    const minute = Number(twentyFour[2]);
+    if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+      return { hour, minute };
+    }
+    return null;
+  }
+  const twelve = /^(\d{1,2}):(\d{2})\s*([AaPp][Mm])$/.exec(trimmed);
+  if (twelve !== null) {
+    const rawHour = Number(twelve[1]);
+    const minute = Number(twelve[2]);
+    const period = twelve[3]?.toUpperCase();
+    if (rawHour < 1 || rawHour > 12 || minute < 0 || minute > 59) {
+      return null;
+    }
+    return {
+      hour: (rawHour % 12) + (period === 'PM' ? 12 : 0),
+      minute,
+    };
+  }
+  return null;
+}
+
+function timedDateTime(date: string, timeText: string, zone: string): DateTime {
+  if (!isValidIsoDate(date)) {
+    return DateTime.invalid('Enter a valid date.');
+  }
+  const time = parseTimeText(timeText);
+  if (time === null) {
+    return DateTime.invalid('Enter a valid time.');
+  }
+  return DateTime.fromObject(
+    {
+      year: Number(date.slice(0, 4)),
+      month: Number(date.slice(5, 7)),
+      day: Number(date.slice(8, 10)),
+      hour: time.hour,
+      minute: time.minute,
+    },
+    { zone },
+  );
 }
 
 function recurrenceFormValues(
@@ -119,6 +185,7 @@ function recurrenceFormValues(
 function initialValues(
   initial: NonNullable<EventDialogInitial>,
   displayTimezone: string,
+  timeFormat: Settings['timeFormat'],
 ): FormValues {
   if (initial.mode === 'create') {
     const zone = initial.timezone;
@@ -128,8 +195,10 @@ function initialValues(
       title: '',
       calendarId: initial.calendarId,
       allDay: false,
-      start: start.toFormat(DATETIME_FORMAT),
-      end: end.toFormat(DATETIME_FORMAT),
+      start: start.toFormat('yyyy-MM-dd'),
+      end: end.toFormat('yyyy-MM-dd'),
+      startTime: formatTimeField(start.hour, start.minute, timeFormat),
+      endTime: formatTimeField(end.hour, end.minute, timeFormat),
       location: '',
       description: '',
       timezone: zone,
@@ -147,8 +216,10 @@ function initialValues(
       title: event.title,
       calendarId: event.calendarId,
       allDay: false,
-      start: start.toFormat(DATETIME_FORMAT),
-      end: end.toFormat(DATETIME_FORMAT),
+      start: start.toFormat('yyyy-MM-dd'),
+      end: end.toFormat('yyyy-MM-dd'),
+      startTime: formatTimeField(start.hour, start.minute, timeFormat),
+      endTime: formatTimeField(end.hour, end.minute, timeFormat),
       location: event.location,
       description: event.description,
       timezone: event.timezone,
@@ -166,6 +237,8 @@ function initialValues(
     allDay: true,
     start: timing.startDate,
     end: inclusiveEnd,
+    startTime: formatTimeField(9, 0, timeFormat),
+    endTime: formatTimeField(10, 0, timeFormat),
     location: event.location,
     description: event.description,
     timezone: displayTimezone,
@@ -200,7 +273,7 @@ function buildRecurrence(
   if (values.endChoice === 'until') {
     if (!isValidIsoDate(values.endDate)) {
       errors.endDate = 'Enter a valid end date.';
-    } else if (values.endDate < values.start.slice(0, 10)) {
+    } else if (values.endDate < values.start) {
       errors.endDate = 'End date must be on or after the series start date.';
     }
     end = { kind: 'until', date: values.endDate };
@@ -269,16 +342,31 @@ function buildInput(
     };
   }
 
-  const start = DateTime.fromFormat(values.start, DATETIME_FORMAT, { zone: values.timezone });
-  const end = DateTime.fromFormat(values.end, DATETIME_FORMAT, { zone: values.timezone });
+  if (!isValidIsoDate(values.start)) {
+    errors.start = 'Enter a valid start date.';
+  }
+  if (!isValidIsoDate(values.end)) {
+    errors.end = 'Enter a valid end date.';
+  }
+  if (parseTimeText(values.startTime) === null) {
+    errors.startTime = 'Enter a valid start time.';
+  }
+  if (parseTimeText(values.endTime) === null) {
+    errors.endTime = 'Enter a valid end time.';
+  }
+  if (Object.keys(errors).length > 0) {
+    return { errors };
+  }
+  const start = timedDateTime(values.start, values.startTime, values.timezone);
+  const end = timedDateTime(values.end, values.endTime, values.timezone);
   if (!start.isValid) {
-    errors.start = 'Enter a valid start time.';
+    errors.startTime = 'Enter a valid start time.';
   }
   if (!end.isValid) {
-    errors.end = 'Enter a valid end time.';
+    errors.endTime = 'Enter a valid end time.';
   }
   if (start.isValid && end.isValid && end.toMillis() <= start.toMillis()) {
-    errors.end = 'End must be after start.';
+    errors.endTime = 'End must be after start.';
   }
   if (Object.keys(errors).length > 0) {
     return { errors };
@@ -286,7 +374,9 @@ function buildInput(
   const startUtc = start.toUTC().toISO();
   const endUtc = end.toUTC().toISO();
   if (startUtc === null || endUtc === null) {
-    return { errors: { start: 'Enter a valid start time.', end: 'Enter a valid end time.' } };
+    return {
+      errors: { startTime: 'Enter a valid start time.', endTime: 'Enter a valid end time.' },
+    };
   }
   const recurrence = buildRecurrence(values);
   if ('errors' in recurrence) {
@@ -339,10 +429,10 @@ function allEventsTimingPatch(
       if (master.kind !== 'timed') {
         return null;
       }
-      const beforeStart = DateTime.fromFormat(baseline.start, DATETIME_FORMAT, { zone });
-      const beforeEnd = DateTime.fromFormat(baseline.end, DATETIME_FORMAT, { zone });
-      const currentStart = DateTime.fromFormat(values.start, DATETIME_FORMAT, { zone });
-      const currentEnd = DateTime.fromFormat(values.end, DATETIME_FORMAT, { zone });
+      const beforeStart = timedDateTime(baseline.start, baseline.startTime, zone);
+      const beforeEnd = timedDateTime(baseline.end, baseline.endTime, zone);
+      const currentStart = timedDateTime(values.start, values.startTime, zone);
+      const currentEnd = timedDateTime(values.end, values.endTime, zone);
       if (
         !beforeStart.isValid ||
         !beforeEnd.isValid ||
@@ -382,8 +472,7 @@ function allEventsTimingPatch(
   }
 
   if (values.allDay) {
-    const baselineStart = DateTime.fromFormat(baseline.start, DATETIME_FORMAT, { zone });
-    const baselineDate = baselineStart.isValid ? baselineStart.toISODate() : null;
+    const baselineDate = isValidIsoDate(baseline.start) ? baseline.start : null;
     const masterDate =
       master.kind === 'timed'
         ? DateTime.fromISO(master.startUtc, { zone: 'utc' }).setZone(zone).toISODate()
@@ -416,14 +505,17 @@ function allEventsTimingPatch(
     return null;
   }
   const newDate = DateTime.fromISO(masterDate, { zone: 'utc' })
-    .plus({ days: dayDifference(baseline.start, values.start.slice(0, 10)) })
+    .plus({ days: dayDifference(baseline.start, values.start) })
     .toISODate();
-  const currentStart = DateTime.fromFormat(values.start, DATETIME_FORMAT, { zone });
-  const currentEnd = DateTime.fromFormat(values.end, DATETIME_FORMAT, { zone });
+  const currentStart = timedDateTime(values.start, values.startTime, zone);
+  const currentEnd = timedDateTime(values.end, values.endTime, zone);
   if (newDate === null || !currentStart.isValid || !currentEnd.isValid) {
     return null;
   }
-  const newStart = DateTime.fromISO(`${newDate}T${values.start.slice(11)}`, { zone });
+  const newStart = DateTime.fromISO(
+    `${newDate}T${formatTimeField(currentStart.hour, currentStart.minute, '24h')}`,
+    { zone },
+  );
   if (!newStart.isValid) {
     return null;
   }
@@ -454,7 +546,9 @@ function allEventsPatch(
   const timingChanged =
     values.allDay !== baseline.allDay ||
     values.start !== baseline.start ||
-    values.end !== baseline.end;
+    values.end !== baseline.end ||
+    (!values.allDay &&
+      (values.startTime !== baseline.startTime || values.endTime !== baseline.endTime));
   if (!timingChanged) {
     return patch;
   }
@@ -489,6 +583,7 @@ export function EventDialog({
   opener,
   calendars,
   displayTimezone,
+  timeFormat,
   onClose,
   onSaved,
   onDeleted,
@@ -536,6 +631,7 @@ export function EventDialog({
               initial={initial}
               calendars={calendars}
               displayTimezone={displayTimezone}
+              timeFormat={timeFormat}
               onCancel={onClose}
               onSaved={onSaved}
               onDeleted={handleDeleted}
@@ -551,6 +647,7 @@ interface EventDialogFormProps {
   initial: NonNullable<EventDialogInitial>;
   calendars: CalendarSummary[];
   displayTimezone: string;
+  timeFormat: Settings['timeFormat'];
   onCancel: () => void;
   onSaved: (event: EventRecord, mode: 'create' | 'edit') => void;
   onDeleted: (event: EventRecord, result: DeleteEventResult) => void;
@@ -560,11 +657,14 @@ function EventDialogForm({
   initial,
   calendars,
   displayTimezone,
+  timeFormat,
   onCancel,
   onSaved,
   onDeleted,
 }: EventDialogFormProps) {
-  const [values, setValues] = useState<FormValues>(() => initialValues(initial, displayTimezone));
+  const [values, setValues] = useState<FormValues>(() =>
+    initialValues(initial, displayTimezone, timeFormat),
+  );
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -576,7 +676,11 @@ function EventDialogForm({
   const baseline = baselineRef.current;
   const isEdit = initial.mode === 'edit';
   const isSeriesEdit = isEdit && initial.mode === 'edit' && initial.event.isSeries;
-  const occurrenceDate = baseline.start.slice(0, 10);
+  const occurrenceStart =
+    initial.mode === 'edit'
+      ? (initial.occurrence?.occurrenceStart ??
+        (initial.event.kind === 'timed' ? initial.event.startUtc : initial.event.startDate))
+      : null;
 
   const update = (patch: Partial<FormValues>) => {
     setValues((current) => ({ ...current, ...patch }));
@@ -587,13 +691,13 @@ function EventDialogForm({
       values.allDay
         ? {
             allDay: false,
-            start: `${values.start.slice(0, 10)}T09:00`,
-            end: `${values.end.slice(0, 10) || values.start.slice(0, 10)}T10:00`,
+            startTime: formatTimeField(9, 0, timeFormat),
+            endTime: formatTimeField(10, 0, timeFormat),
           }
         : {
             allDay: true,
-            start: values.start.slice(0, 10),
-            end: values.end.slice(0, 10) || values.start.slice(0, 10),
+            start: values.start,
+            end: values.end || values.start,
           },
     );
   };
@@ -603,7 +707,7 @@ function EventDialogForm({
       if (repeat !== 'weekly' || current.weekdays.length > 0) {
         return { ...current, repeat };
       }
-      const startDate = DateTime.fromISO(current.start.slice(0, 10), { zone: 'utc' });
+      const startDate = DateTime.fromISO(current.start, { zone: 'utc' });
       return {
         ...current,
         repeat,
@@ -615,7 +719,7 @@ function EventDialogForm({
   const changeEndChoice = (endChoice: EndChoice) => {
     setValues((current) => {
       if (endChoice === 'until' && current.endDate === '') {
-        return { ...current, endChoice, endDate: current.start.slice(0, 10) };
+        return { ...current, endChoice, endDate: current.start };
       }
       return { ...current, endChoice };
     });
@@ -634,19 +738,23 @@ function EventDialogForm({
     const target =
       errors.start !== undefined
         ? 'event-start'
-        : errors.end !== undefined
-          ? 'event-end'
-          : errors.repeatInterval !== undefined
-            ? 'event-repeat-interval'
-            : errors.weekdays !== undefined
-              ? 'event-weekday-1'
-              : errors.endDate !== undefined
-                ? 'event-repeat-end-date'
-                : errors.endCount !== undefined
-                  ? 'event-repeat-count'
-                  : errors.calendarId !== undefined
-                    ? 'event-calendar'
-                    : null;
+        : errors.startTime !== undefined
+          ? 'event-start-time'
+          : errors.end !== undefined
+            ? 'event-end'
+            : errors.endTime !== undefined
+              ? 'event-end-time'
+              : errors.repeatInterval !== undefined
+                ? 'event-repeat-interval'
+                : errors.weekdays !== undefined
+                  ? 'event-weekday-1'
+                  : errors.endDate !== undefined
+                    ? 'event-repeat-end-date'
+                    : errors.endCount !== undefined
+                      ? 'event-repeat-count'
+                      : errors.calendarId !== undefined
+                        ? 'event-calendar'
+                        : null;
     if (target !== null) {
       window.requestAnimationFrame(() => document.getElementById(target)?.focus());
     }
@@ -674,7 +782,7 @@ function EventDialogForm({
       const saved = isEdit
         ? await updateEvent(initial.event.id, built.input)
         : await createEvent(built.input);
-      onSaved(saved, initial.mode);
+      onSaved(eventFromUpdateResult(saved), initial.mode);
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Roka could not save the event.');
       setPending(false);
@@ -720,22 +828,22 @@ function EventDialogForm({
               initial.event.id,
               { ...built.input, recurrence: null },
               'this',
-              occurrenceDate,
+              occurrenceStart ?? '',
             )
           : scope === 'following'
             ? await updateEvent(
                 initial.event.id,
                 followingPatch(values, baseline, built.input),
                 'following',
-                occurrenceDate,
+                occurrenceStart ?? '',
               )
             : await updateEvent(
                 initial.event.id,
                 allEventsPatch(initial.event, values, baseline, built.input),
                 'all',
-                occurrenceDate,
+                occurrenceStart ?? '',
               );
-      onSaved(saved, 'edit');
+      onSaved(eventFromUpdateResult(saved), 'edit');
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Roka could not save the event.');
       setPending(false);
@@ -749,7 +857,7 @@ function EventDialogForm({
     setFormError(null);
     setPending(true);
     try {
-      const result = await deleteEvent(initial.event.id, scope, occurrenceDate);
+      const result = await deleteEvent(initial.event.id, scope, occurrenceStart ?? '');
       onDeleted(initial.event, result);
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Roka could not delete the event.');
@@ -840,39 +948,87 @@ function EventDialogForm({
         <div className="form__dates">
           <div className="form__field">
             <label className="form__label" htmlFor="event-start">
-              Start
+              Start date
             </label>
-            <input
-              id="event-start"
-              className="form__input"
-              type={values.allDay ? 'date' : 'datetime-local'}
-              value={values.start}
-              aria-invalid={fieldErrors.start !== undefined}
-              aria-describedby={fieldErrors.start === undefined ? undefined : 'event-start-error'}
-              onChange={(event) => update({ start: event.target.value })}
-            />
+            <div className="form__datetime">
+              <input
+                id="event-start"
+                className="form__input form__input--date"
+                type="date"
+                value={values.start}
+                aria-invalid={fieldErrors.start !== undefined}
+                aria-describedby={fieldErrors.start === undefined ? undefined : 'event-start-error'}
+                onChange={(event) => update({ start: event.target.value })}
+              />
+              {values.allDay ? null : (
+                <input
+                  id="event-start-time"
+                  className="form__input form__input--time"
+                  type="text"
+                  value={values.startTime}
+                  placeholder={timeFormat === '12h' ? 'hh:mm AM' : 'HH:mm'}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label="Start time"
+                  aria-invalid={fieldErrors.startTime !== undefined}
+                  aria-describedby={
+                    fieldErrors.startTime === undefined ? undefined : 'event-start-time-error'
+                  }
+                  onChange={(event) => update({ startTime: event.target.value })}
+                />
+              )}
+            </div>
             {fieldErrors.start === undefined ? null : (
               <p id="event-start-error" className="form__error" role="alert">
                 {fieldErrors.start}
               </p>
             )}
+            {fieldErrors.startTime === undefined ? null : (
+              <p id="event-start-time-error" className="form__error" role="alert">
+                {fieldErrors.startTime}
+              </p>
+            )}
           </div>
           <div className="form__field">
             <label className="form__label" htmlFor="event-end">
-              End
+              End date
             </label>
-            <input
-              id="event-end"
-              className="form__input"
-              type={values.allDay ? 'date' : 'datetime-local'}
-              value={values.end}
-              aria-invalid={fieldErrors.end !== undefined}
-              aria-describedby={fieldErrors.end === undefined ? undefined : 'event-end-error'}
-              onChange={(event) => update({ end: event.target.value })}
-            />
+            <div className="form__datetime">
+              <input
+                id="event-end"
+                className="form__input form__input--date"
+                type="date"
+                value={values.end}
+                aria-invalid={fieldErrors.end !== undefined}
+                aria-describedby={fieldErrors.end === undefined ? undefined : 'event-end-error'}
+                onChange={(event) => update({ end: event.target.value })}
+              />
+              {values.allDay ? null : (
+                <input
+                  id="event-end-time"
+                  className="form__input form__input--time"
+                  type="text"
+                  value={values.endTime}
+                  placeholder={timeFormat === '12h' ? 'hh:mm AM' : 'HH:mm'}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label="End time"
+                  aria-invalid={fieldErrors.endTime !== undefined}
+                  aria-describedby={
+                    fieldErrors.endTime === undefined ? undefined : 'event-end-time-error'
+                  }
+                  onChange={(event) => update({ endTime: event.target.value })}
+                />
+              )}
+            </div>
             {fieldErrors.end === undefined ? null : (
               <p id="event-end-error" className="form__error" role="alert">
                 {fieldErrors.end}
+              </p>
+            )}
+            {fieldErrors.endTime === undefined ? null : (
+              <p id="event-end-time-error" className="form__error" role="alert">
+                {fieldErrors.endTime}
               </p>
             )}
           </div>

@@ -127,16 +127,17 @@ describe('GET /api/calendars/:id/export.ics', () => {
         end: { kind: 'until', date: '2026-03-31' },
       },
     });
-    expect((await deleteEvent(server, series.id, '?scope=this&occurrence=2026-03-04')).status).toBe(
-      200,
-    );
+    expect(
+      (await deleteEvent(server, series.id, '?scope=this&occurrenceStart=2026-03-04T08:00:00.000Z'))
+        .status,
+    ).toBe(200);
     expect(
       (
         await patchEvent(
           server,
           series.id,
           { title: 'Standup planning' },
-          '?scope=this&occurrence=2026-03-09',
+          '?scope=this&occurrenceStart=2026-03-09T08:00:00.000Z',
         )
       ).status,
     ).toBe(200);
@@ -149,7 +150,7 @@ describe('GET /api/calendars/:id/export.ics', () => {
       recurrence: { frequency: 'yearly', interval: 1, end: { kind: 'after', count: 2 } },
     });
     expect(
-      (await deleteEvent(server, tripEvent.id, '?scope=this&occurrence=2027-04-01')).status,
+      (await deleteEvent(server, tripEvent.id, '?scope=this&occurrenceStart=2027-04-01')).status,
     ).toBe(200);
     await createEvent(server, {
       calendarId: 'personal',
@@ -195,7 +196,10 @@ describe('GET /api/calendars/:id/export.ics', () => {
         timezone: 'Europe/Paris',
       },
     });
-    expect(master?.exclusions.sort()).toEqual(['2026-03-04', '2026-03-09']);
+    expect(master?.exclusions.sort()).toEqual([
+      '2026-03-04T08:00:00.000Z',
+      '2026-03-09T08:00:00.000Z',
+    ]);
 
     const detached = parsed.events.find((event) => event.title === 'Standup planning');
     expect(detached).toBeDefined();

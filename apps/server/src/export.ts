@@ -18,8 +18,8 @@ export interface ExportFile {
 }
 
 function calendarEvents(db: Db, calendarId: string): ICalendarEventData[] {
-  return listCalendarExportEntries(db, calendarId).map(({ record, excludedDates }) =>
-    eventToICalendarData(record, excludedDates),
+  return listCalendarExportEntries(db, calendarId).map(({ record, excludedOccurrences }) =>
+    eventToICalendarData(record, excludedOccurrences),
   );
 }
 

@@ -139,6 +139,26 @@ function formatTimedRange(
   return `${formatClockTime(start, timeFormat)} – ${formatClockTime(end, timeFormat)}`;
 }
 
+/** The compact range a narrow event block draws without repeating a shared meridiem. */
+function formatCompactTimedRange(
+  occurrence: TimedEventOccurrence,
+  timeZone: string,
+  timeFormat: Settings['timeFormat'],
+): string {
+  const start = DateTime.fromISO(occurrence.startUtc, { zone: 'utc' }).setZone(timeZone);
+  const end = DateTime.fromISO(occurrence.endUtc, { zone: 'utc' }).setZone(timeZone);
+  const startLabel = formatClockTime(start, timeFormat);
+  const endLabel = formatClockTime(end, timeFormat);
+  if (timeFormat === '12h') {
+    const startParts = startLabel.split(' ');
+    const endParts = endLabel.split(' ');
+    if (startParts.length === 2 && endParts.length === 2 && startParts[1] === endParts[1]) {
+      return `${startParts[0]}–${endLabel}`;
+    }
+  }
+  return `${startLabel}–${endLabel}`;
+}
+
 function layoutTimedEvents(
   day: DateTime,
   events: EventOccurrence[],
@@ -724,17 +744,23 @@ export function WeekView({
 
           <div className="week-grid">
             <div className="week-times" aria-hidden="true">
-              {HOURS.map((hour) => (
-                <span
-                  key={hour}
-                  className={['week-times__label', hour === 0 ? 'week-times__label--first' : '']
-                    .filter(Boolean)
-                    .join(' ')}
-                  style={{ top: hour === 0 ? 2 : hour * height }}
-                >
-                  {formatHourLabel(hour, timeFormat)}
-                </span>
-              ))}
+              {HOURS.map((hour) => {
+                const labelTop = hour === 0 ? 2 : hour * height;
+                if (todayIndex >= 0 && Math.abs(labelTop - nowTop) < 16) {
+                  return null;
+                }
+                return (
+                  <span
+                    key={hour}
+                    className={['week-times__label', hour === 0 ? 'week-times__label--first' : '']
+                      .filter(Boolean)
+                      .join(' ')}
+                    style={{ top: labelTop }}
+                  >
+                    {formatHourLabel(hour, timeFormat)}
+                  </span>
+                );
+              })}
             </div>
             <div ref={columnsRef} className="week-columns">
               {days.map((day, dayIndex) => (
@@ -806,7 +832,10 @@ export function WeekView({
                         <span className="event-block__title">
                           {displayEventTitle(segment.occurrence.title)}
                         </span>
-                        <span className="event-block__time">
+                        <span className="event-block__time" aria-hidden="true">
+                          {formatCompactTimedRange(segment.occurrence, timeZone, timeFormat)}
+                        </span>
+                        <span className="sr-only">
                           {formatTimedRange(segment.occurrence, timeZone, timeFormat)}
                         </span>
                         {calendar === undefined ? null : (

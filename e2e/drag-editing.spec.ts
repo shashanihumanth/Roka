@@ -127,8 +127,10 @@ test('dragging across empty Day time opens the dialog with the snapped range', a
 
   const dialog = page.getByRole('dialog', { name: 'New event' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel('Start', { exact: true })).toHaveValue('2026-12-23T10:00');
-  await expect(dialog.getByLabel('End', { exact: true })).toHaveValue('2026-12-23T10:45');
+  await expect(dialog.getByLabel('Start date', { exact: true })).toHaveValue('2026-12-23');
+  await expect(dialog.getByLabel('Start time', { exact: true })).toHaveValue('10:00');
+  await expect(dialog.getByLabel('End date', { exact: true })).toHaveValue('2026-12-23');
+  await expect(dialog.getByLabel('End time', { exact: true })).toHaveValue('10:45');
   await dialog.getByLabel('Title', { exact: true }).fill('Deep dive');
   await dialog.getByRole('button', { name: 'Save' }).click();
 
@@ -144,8 +146,10 @@ test('a plain click on empty time still opens a one-hour event', async ({ page, 
 
   const dialog = page.getByRole('dialog', { name: 'New event' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel('Start', { exact: true })).toHaveValue('2026-12-23T12:00');
-  await expect(dialog.getByLabel('End', { exact: true })).toHaveValue('2026-12-23T13:00');
+  await expect(dialog.getByLabel('Start date', { exact: true })).toHaveValue('2026-12-23');
+  await expect(dialog.getByLabel('Start time', { exact: true })).toHaveValue('12:00');
+  await expect(dialog.getByLabel('End date', { exact: true })).toHaveValue('2026-12-23');
+  await expect(dialog.getByLabel('End time', { exact: true })).toHaveValue('13:00');
 });
 
 test('dragging a timed event moves it to another day and snaps to fifteen minutes', async ({
@@ -509,8 +513,10 @@ test('keyboard users can open the event dialog and move an event with it', async
     .poll(() => page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null))
     .toBe(true);
 
-  await dialog.getByLabel('Start', { exact: true }).fill('2026-12-23T12:00');
-  await dialog.getByLabel('End', { exact: true }).fill('2026-12-23T13:00');
+  await dialog.getByLabel('Start date', { exact: true }).fill('2026-12-23');
+  await dialog.getByLabel('Start time', { exact: true }).fill('12:00');
+  await dialog.getByLabel('End date', { exact: true }).fill('2026-12-23');
+  await dialog.getByLabel('End time', { exact: true }).fill('13:00');
   await dialog.getByLabel('Title', { exact: true }).focus();
   let reachedSave = false;
   for (let index = 0; index < 25; index += 1) {

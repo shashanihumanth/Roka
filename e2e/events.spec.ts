@@ -43,8 +43,10 @@ test('clicking an empty slot opens a one-hour event dialog and saving shows the 
 
   const dialog = page.getByRole('dialog', { name: 'New event' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel('Start', { exact: true })).toHaveValue('2026-12-23T10:00');
-  await expect(dialog.getByLabel('End', { exact: true })).toHaveValue('2026-12-23T11:00');
+  await expect(dialog.getByLabel('Start date', { exact: true })).toHaveValue('2026-12-23');
+  await expect(dialog.getByLabel('Start time', { exact: true })).toHaveValue('10:00');
+  await expect(dialog.getByLabel('End date', { exact: true })).toHaveValue('2026-12-23');
+  await expect(dialog.getByLabel('End time', { exact: true })).toHaveValue('11:00');
 
   await dialog.getByLabel('Title', { exact: true }).fill('Design review');
   await dialog.getByLabel('Location', { exact: true }).fill('Studio');
@@ -117,8 +119,8 @@ test('creates a multi-day all-day event that spans the all-day row', async ({ pa
     'aria-checked',
     'true',
   );
-  await dialog.getByLabel('Start', { exact: true }).fill('2026-12-24');
-  await dialog.getByLabel('End', { exact: true }).fill('2026-12-26');
+  await dialog.getByLabel('Start date', { exact: true }).fill('2026-12-24');
+  await dialog.getByLabel('End date', { exact: true }).fill('2026-12-26');
   await dialog.getByLabel('Title', { exact: true }).fill('Winter break');
   await dialog.getByRole('button', { name: 'Save' }).click();
 
@@ -134,8 +136,8 @@ test('creates a multi-day all-day event that spans the all-day row', async ({ pa
 
   await bar.click();
   const editDialog = page.getByRole('dialog', { name: 'Edit event' });
-  await expect(editDialog.getByLabel('Start', { exact: true })).toHaveValue('2026-12-24');
-  await expect(editDialog.getByLabel('End', { exact: true })).toHaveValue('2026-12-26');
+  await expect(editDialog.getByLabel('Start date', { exact: true })).toHaveValue('2026-12-24');
+  await expect(editDialog.getByLabel('End date', { exact: true })).toHaveValue('2026-12-26');
   await editDialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(editDialog).toBeHidden();
 });
@@ -169,8 +171,10 @@ test('a timed event keeps its event timezone when edited away from the display t
   await eventButton.click();
 
   const dialog = page.getByRole('dialog', { name: 'Edit event' });
-  await expect(dialog.getByLabel('Start', { exact: true })).toHaveValue('2026-12-23T10:30');
-  await expect(dialog.getByLabel('End', { exact: true })).toHaveValue('2026-12-23T11:30');
+  await expect(dialog.getByLabel('Start date', { exact: true })).toHaveValue('2026-12-23');
+  await expect(dialog.getByLabel('Start time', { exact: true })).toHaveValue('10:30');
+  await expect(dialog.getByLabel('End date', { exact: true })).toHaveValue('2026-12-23');
+  await expect(dialog.getByLabel('End time', { exact: true })).toHaveValue('11:30');
   await expect(dialog.getByText('Times are in Asia/Kolkata, the event time zone.')).toBeVisible();
 
   await dialog.getByLabel('Title', { exact: true }).fill('Late call updated');
@@ -241,14 +245,16 @@ test('the event dialog rejects an end that is not after the start and keeps the 
 
   await page.getByRole('button', { name: 'New event' }).click();
   const dialog = page.getByRole('dialog', { name: 'New event' });
-  await dialog.getByLabel('Start', { exact: true }).fill('2026-12-23T10:00');
-  await dialog.getByLabel('End', { exact: true }).fill('2026-12-23T09:00');
+  await dialog.getByLabel('Start date', { exact: true }).fill('2026-12-23');
+  await dialog.getByLabel('Start time', { exact: true }).fill('10:00');
+  await dialog.getByLabel('End date', { exact: true }).fill('2026-12-23');
+  await dialog.getByLabel('End time', { exact: true }).fill('09:00');
   await dialog.getByRole('button', { name: 'Save' }).click();
 
   await expect(dialog.getByRole('alert')).toContainText('End must be after start.');
   await expect(dialog).toBeVisible();
 
-  await dialog.getByLabel('End', { exact: true }).fill('2026-12-23T11:00');
+  await dialog.getByLabel('End time', { exact: true }).fill('11:00');
   await dialog.getByLabel('Title', { exact: true }).fill('Fixed end');
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toBeHidden();

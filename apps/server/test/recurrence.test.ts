@@ -440,7 +440,7 @@ describe('recurrence API', () => {
     ]);
     expect(gap.map((occurrence) => occurrence.endUtc)).toEqual([
       '2026-03-07T08:00:00.000Z',
-      '2026-03-08T08:00:00.000Z',
+      '2026-03-08T07:00:00.000Z',
       '2026-03-09T07:00:00.000Z',
     ]);
 
@@ -478,7 +478,7 @@ describe('recurrence API', () => {
     ]);
     expect(occurrences.map((occurrence) => occurrence.endUtc)).toEqual([
       '2026-10-31T06:00:00.000Z',
-      '2026-11-01T06:00:00.000Z',
+      '2026-11-01T07:00:00.000Z',
       '2026-11-02T07:00:00.000Z',
     ]);
   });

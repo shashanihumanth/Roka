@@ -165,29 +165,42 @@ export type EventPatchInput = {
   | { kind?: 'all_day'; startDate?: string; endDate?: string }
 );
 
-function occurrenceQuery(scope?: OccurrenceScope, occurrenceDate?: string): string {
+function occurrenceQuery(scope?: OccurrenceScope, occurrenceStart?: string): string {
   if (scope === undefined || scope === 'all') {
     return '';
   }
-  const params = new URLSearchParams({ scope, occurrence: occurrenceDate ?? '' });
+  const params = new URLSearchParams({ scope, occurrenceStart: occurrenceStart ?? '' });
   return `?${params.toString()}`;
+}
+
+/** The response of a scoped series edit: the original series and the event it produced. */
+export interface ScopedEventUpdate {
+  event: EventRecord;
+  series: EventRecord | null;
+}
+
+export type EventUpdateResult = EventRecord | ScopedEventUpdate;
+
+/** The event produced by an edit, whether the API returned one event or a scoped pair. */
+export function eventFromUpdateResult(result: EventUpdateResult): EventRecord {
+  return 'event' in result && 'series' in result ? result.event : result;
 }
 
 export async function updateEvent(
   id: string,
   input: EventWriteInput | EventPatchInput,
   scope?: OccurrenceScope,
-  occurrenceDate?: string,
-): Promise<EventRecord> {
+  occurrenceStart?: string,
+): Promise<EventUpdateResult> {
   const response = await request(
-    `/api/events/${encodeURIComponent(id)}${occurrenceQuery(scope, occurrenceDate)}`,
+    `/api/events/${encodeURIComponent(id)}${occurrenceQuery(scope, occurrenceStart)}`,
     {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(input),
     },
   );
-  return readJson<EventRecord>(response);
+  return readJson<EventUpdateResult>(response);
 }
 
 export interface DeleteEventResult {
@@ -198,10 +211,10 @@ export interface DeleteEventResult {
 export async function deleteEvent(
   id: string,
   scope?: OccurrenceScope,
-  occurrenceDate?: string,
+  occurrenceStart?: string,
 ): Promise<DeleteEventResult> {
   const response = await request(
-    `/api/events/${encodeURIComponent(id)}${occurrenceQuery(scope, occurrenceDate)}`,
+    `/api/events/${encodeURIComponent(id)}${occurrenceQuery(scope, occurrenceStart)}`,
     { method: 'DELETE' },
   );
   return readJson<DeleteEventResult>(response);

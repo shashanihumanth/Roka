@@ -400,6 +400,88 @@ describe('POST /api/import', () => {
     expect(occurrences.some((occurrence) => occurrence.title === 'Custom zone')).toBe(false);
   });
 
+  it('imports a RECURRENCE-ID override with no master as a standalone event with a fresh UID', async () => {
+    const server = await start();
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Roka tests//EN',
+      'X-WR-CALNAME:Orphans',
+      'BEGIN:VEVENT',
+      'UID:orphan@example.com',
+      'RECURRENCE-ID:20260309T090000Z',
+      'DTSTART:20260309T100000Z',
+      'DTEND:20260309T110000Z',
+      'SUMMARY:Orphaned override',
+      'END:VEVENT',
+      'END:VCALENDAR',
+      '',
+    ].join('\r\n');
+
+    const report = await importReport(
+      await upload(server, [{ filename: 'orphans.ics', data: ics }]),
+    );
+    expect(report.files[0]).toMatchObject({ created: 1, skipped: 0, unsupported: 0, error: null });
+    expect(report.files[0]?.calendar?.name).toBe('Orphans');
+
+    const occurrences = await eventsBetween(server, '2026-03-08', '2026-03-10');
+    expect(occurrences).toHaveLength(1);
+    expect(occurrences[0]).toMatchObject({
+      title: 'Orphaned override',
+      kind: 'timed',
+      startUtc: '2026-03-09T10:00:00.000Z',
+      endUtc: '2026-03-09T11:00:00.000Z',
+      isSeries: false,
+      recurrence: null,
+    });
+    const imported = await getEvent(server, occurrences[0]?.eventId ?? '');
+    expect(imported.uid).not.toBe('orphan@example.com');
+    expect(imported.uid).toMatch(/@roka\.local$/);
+  });
+
+  it('imports overrides beside a master that is not a series as standalone events', async () => {
+    const server = await start();
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Roka tests//EN',
+      'X-WR-CALNAME:Singles',
+      'BEGIN:VEVENT',
+      'UID:single@example.com',
+      'DTSTART:20260309T090000Z',
+      'DTEND:20260309T100000Z',
+      'SUMMARY:Single master',
+      'END:VEVENT',
+      'BEGIN:VEVENT',
+      'UID:single@example.com',
+      'RECURRENCE-ID:20260309T090000Z',
+      'DTSTART:20260309T110000Z',
+      'DTEND:20260309T120000Z',
+      'SUMMARY:Single override',
+      'END:VEVENT',
+      'END:VCALENDAR',
+      '',
+    ].join('\r\n');
+
+    const report = await importReport(
+      await upload(server, [{ filename: 'singles.ics', data: ics }]),
+    );
+    expect(report.files[0]).toMatchObject({ created: 2, skipped: 0, unsupported: 0, error: null });
+
+    const occurrences = await eventsBetween(server, '2026-03-08', '2026-03-10');
+    expect(
+      occurrences.map((occurrence) => `${occurrence.title}@${occurrence.occurrenceStart}`).sort(),
+    ).toEqual([
+      'Single master@2026-03-09T09:00:00.000Z',
+      'Single override@2026-03-09T11:00:00.000Z',
+    ]);
+    const override = occurrences.find((occurrence) => occurrence.title === 'Single override');
+    const imported = await getEvent(server, override?.eventId ?? '');
+    expect(imported.isSeries).toBe(false);
+    expect(imported.uid).not.toBe('single@example.com');
+    expect(imported.uid).toMatch(/@roka\.local$/);
+  });
+
   it('imports valid files in a batch even when another file is invalid', async () => {
     const server = await start();
 
@@ -598,12 +680,12 @@ describe('POST /api/import', () => {
       },
     });
     const excluded = await fetch(
-      `${server.baseUrl}/api/events/${series.id}?scope=this&occurrence=2026-03-04`,
+      `${server.baseUrl}/api/events/${series.id}?scope=this&occurrenceStart=2026-03-04T08:00:00.000Z`,
       { method: 'DELETE', headers: { origin: server.baseUrl } },
     );
     expect(excluded.status).toBe(200);
     const detachedResponse = await fetch(
-      `${server.baseUrl}/api/events/${series.id}?scope=this&occurrence=2026-03-09`,
+      `${server.baseUrl}/api/events/${series.id}?scope=this&occurrenceStart=2026-03-09T08:00:00.000Z`,
       {
         method: 'PATCH',
         headers: { 'content-type': 'application/json', origin: server.baseUrl },
@@ -611,7 +693,7 @@ describe('POST /api/import', () => {
       },
     );
     expect(detachedResponse.status).toBe(200);
-    const detached = (await detachedResponse.json()) as EventRecord;
+    const { event: detached } = (await detachedResponse.json()) as { event: EventRecord };
     const trip = await createEvent(server, {
       calendarId: source.id,
       title: 'Trip',
@@ -621,7 +703,7 @@ describe('POST /api/import', () => {
       recurrence: { frequency: 'yearly', interval: 1, end: { kind: 'after', count: 2 } },
     });
     const removedTrip = await fetch(
-      `${server.baseUrl}/api/events/${trip.id}?scope=this&occurrence=2027-04-01`,
+      `${server.baseUrl}/api/events/${trip.id}?scope=this&occurrenceStart=2027-04-01`,
       { method: 'DELETE', headers: { origin: server.baseUrl } },
     );
     expect(removedTrip.status).toBe(200);

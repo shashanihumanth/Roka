@@ -4,7 +4,8 @@ import type { RecurrenceRule } from './recurrence.js';
 
 /**
  * A calendar event in the library-neutral shape used by the iCalendar
- * adapter. Exclusion dates are local occurrence dates in the event timezone.
+ * adapter. Exclusions hold occurrence identities: a UTC instant for a timed
+ * series and an ISO date for an all-day series.
  */
 export interface ICalendarEventData {
   uid: string;
@@ -19,7 +20,7 @@ export interface ICalendarEventData {
 /** Maps a stored event and its excluded occurrence dates to adapter fields. */
 export function eventToICalendarData(
   record: EventRecord,
-  excludedDates: readonly string[],
+  excludedOccurrences: readonly string[],
 ): ICalendarEventData {
   const timing: EventTiming =
     record.kind === 'timed'
@@ -37,7 +38,7 @@ export function eventToICalendarData(
     location: record.location,
     timing,
     recurrence: record.recurrence,
-    exclusions: [...excludedDates].sort(),
+    exclusions: [...excludedOccurrences].sort(),
   };
 }
 

@@ -494,22 +494,31 @@ export function resolveSeriesOccurrence(timing: EventTiming, occurrenceDate: str
     return { kind: 'all_day', startDate: occurrenceDate, endDate: occurrenceEnd };
   }
 
-  const anchor = DateTime.fromISO(timing.startUtc, { zone: 'utc' }).setZone(timing.timezone);
-  const durationMs =
-    DateTime.fromISO(timing.endUtc, { zone: 'utc' }).toMillis() -
-    DateTime.fromISO(timing.startUtc, { zone: 'utc' }).toMillis();
+  const anchorStart = DateTime.fromISO(timing.startUtc, { zone: 'utc' }).setZone(timing.timezone);
+  const anchorEnd = DateTime.fromISO(timing.endUtc, { zone: 'utc' }).setZone(timing.timezone);
+  const daySpan = daysBetween(anchorStart.startOf('day'), anchorEnd.startOf('day'));
   const date = utcDate(occurrenceDate);
   const localStart = resolveZonedTime(timing.timezone, {
     year: date.year,
     month: date.month,
     day: date.day,
-    hour: anchor.hour,
-    minute: anchor.minute,
-    second: anchor.second,
-    millisecond: anchor.millisecond,
+    hour: anchorStart.hour,
+    minute: anchorStart.minute,
+    second: anchorStart.second,
+    millisecond: anchorStart.millisecond,
+  });
+  const endDate = date.plus({ days: daySpan });
+  const localEnd = resolveZonedTime(timing.timezone, {
+    year: endDate.year,
+    month: endDate.month,
+    day: endDate.day,
+    hour: anchorEnd.hour,
+    minute: anchorEnd.minute,
+    second: anchorEnd.second,
+    millisecond: anchorEnd.millisecond,
   });
   const startUtc = localStart.toUTC().toISO();
-  const endUtc = localStart.plus({ milliseconds: durationMs }).toUTC().toISO();
+  const endUtc = localEnd.toUTC().toISO();
   if (startUtc === null || endUtc === null) {
     throw new Error('The series occurrence could not be resolved.');
   }

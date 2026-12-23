@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { strFromU8, unzipSync } from 'fflate';
-import { DateTime } from 'luxon';
 import {
   CALENDAR_COLOR_TOKENS,
   validateEventCreate,
@@ -16,6 +15,7 @@ import type { Db } from './db.js';
 import { addSeriesExclusion, calendarEventUids, createImportedEvent } from './events.js';
 import {
   ICalendarImportError,
+  localDateString,
   parseICalendarForImport,
   type ImportedICalendarEvent,
 } from './ical.js';
@@ -180,17 +180,6 @@ function prepareImport(request: ImportRequest): PreparedImport {
   return { targetCalendarId: request.targetCalendarId, files: request.files };
 }
 
-function localDateString(date: Date): string {
-  const year = String(date.getFullYear()).padStart(4, '0');
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function localDateOfInstant(date: Date, timezone: string): string | null {
-  return DateTime.fromJSDate(date, { zone: 'utc' }).setZone(timezone).toISODate();
-}
-
 function filenameStem(filename: string): string {
   const base = zipEntryBasename(filename);
   const stem = base.replace(/\.(?:ics|zip)$/i, '').trim();
@@ -284,7 +273,7 @@ function validateImportedEvent(
   return validateEventCreate(fieldsForEvent(event, calendarId), validationTimezone(event));
 }
 
-function overrideOccurrenceDate(
+function overrideOccurrenceStart(
   override: ImportedICalendarEvent,
   masterEvent: ICalendarEventData,
 ): string | null {
@@ -294,7 +283,7 @@ function overrideOccurrenceDate(
   if (masterEvent.timing.kind === 'all_day') {
     return localDateString(override.recurrenceId);
   }
-  return localDateOfInstant(override.recurrenceId, masterEvent.timing.timezone);
+  return override.recurrenceId.toISOString();
 }
 
 function eventLabel(event: ImportedICalendarEvent): string {
@@ -395,6 +384,42 @@ function importParsedFile(
   let skipped = 0;
   let unsupported = 0;
 
+  const importOverridesAsStandalone = (
+    overrides: readonly ImportedICalendarEvent[],
+    seenStarts: Set<string>,
+  ): void => {
+    for (const override of overrides) {
+      if (override.outcome !== 'event' || override.event === null) {
+        unsupported += 1;
+        notes.push(unsupportedNote(override, override.reason ?? 'The event could not be read.'));
+        continue;
+      }
+      if (override.event.recurrence !== null) {
+        unsupported += 1;
+        notes.push(
+          unsupportedNote(override, 'An occurrence override cannot carry its own recurrence rule.'),
+        );
+        continue;
+      }
+      const seenStart = override.recurrenceId === null ? null : override.recurrenceId.toISOString();
+      if (seenStart !== null && seenStarts.has(seenStart)) {
+        skipped += 1;
+        continue;
+      }
+      const validation = validateImportedEvent(override.event, calendarId);
+      if (!validation.ok) {
+        unsupported += 1;
+        notes.push(unsupportedNote(override, validation.error));
+        continue;
+      }
+      createImportedEvent(db, `${randomUUID()}@roka.local`, validation.value);
+      created += 1;
+      if (seenStart !== null) {
+        seenStarts.add(seenStart);
+      }
+    }
+  };
+
   for (const group of groupEvents(parsed.events)) {
     if (group.uid === null) {
       const component = group.components[0];
@@ -411,15 +436,7 @@ function importParsedFile(
     const masters = group.components.filter((component) => !component.hasRecurrenceId);
     const overrides = group.components.filter((component) => component.hasRecurrenceId);
     if (masters.length === 0) {
-      for (const override of overrides) {
-        unsupported += 1;
-        notes.push(
-          unsupportedNote(
-            override,
-            override.reason ?? 'A RECURRENCE-ID override has no matching series in this file.',
-          ),
-        );
-      }
+      importOverridesAsStandalone(overrides, new Set<string>());
       continue;
     }
     const firstMaster = masters[0];
@@ -428,23 +445,20 @@ function importParsedFile(
     }
     skipped += masters.length - 1;
 
-    const skipSeries = (reason: string): void => {
-      unsupported += 1;
-      notes.push(unsupportedNote(firstMaster, reason));
-      for (const override of overrides) {
-        unsupported += 1;
-        notes.push(unsupportedNote(override, 'Its series could not be imported.'));
-      }
-    };
-
     if (firstMaster.outcome !== 'event' || firstMaster.event === null) {
-      skipSeries(firstMaster.reason ?? 'The event could not be read.');
+      unsupported += 1;
+      notes.push(
+        unsupportedNote(firstMaster, firstMaster.reason ?? 'The event could not be read.'),
+      );
+      importOverridesAsStandalone(overrides, new Set<string>());
       continue;
     }
     const masterEvent = firstMaster.event;
     const masterValidation = validateImportedEvent(masterEvent, calendarId);
     if (!masterValidation.ok) {
-      skipSeries(masterValidation.error);
+      unsupported += 1;
+      notes.push(unsupportedNote(firstMaster, masterValidation.error));
+      importOverridesAsStandalone(overrides, new Set<string>());
       continue;
     }
     const master = createImportedEvent(db, group.uid, masterValidation.value);
@@ -452,52 +466,44 @@ function importParsedFile(
     existingUids.add(group.uid);
 
     if (masterEvent.recurrence === null) {
-      for (const override of overrides) {
-        unsupported += 1;
-        notes.push(
-          unsupportedNote(
-            override,
-            'The event is not a series, so its RECURRENCE-ID override cannot attach.',
-          ),
-        );
-      }
+      importOverridesAsStandalone(overrides, new Set<string>());
       continue;
     }
 
-    const seenOverrideDates = new Set<string>();
+    const seenOverrideStarts = new Set<string>();
     for (const override of overrides) {
-      const occurrenceDate = overrideOccurrenceDate(override, masterEvent);
+      const occurrenceStart = overrideOccurrenceStart(override, masterEvent);
       if (override.outcome !== 'event' || override.event === null) {
         unsupported += 1;
         notes.push(unsupportedNote(override, override.reason ?? 'The event could not be read.'));
-        if (occurrenceDate !== null) {
-          addSeriesExclusion(db, master.id, occurrenceDate, null);
+        if (occurrenceStart !== null) {
+          addSeriesExclusion(db, master.id, occurrenceStart, null);
         }
         continue;
       }
-      if (occurrenceDate === null) {
+      if (occurrenceStart === null) {
         unsupported += 1;
         notes.push(unsupportedNote(override, 'The RECURRENCE-ID date could not be read.'));
         continue;
       }
-      if (seenOverrideDates.has(occurrenceDate)) {
+      if (seenOverrideStarts.has(occurrenceStart)) {
         skipped += 1;
         continue;
       }
-      seenOverrideDates.add(occurrenceDate);
+      seenOverrideStarts.add(occurrenceStart);
       if (override.event.recurrence !== null) {
         unsupported += 1;
         notes.push(
           unsupportedNote(override, 'An occurrence override cannot carry its own recurrence rule.'),
         );
-        addSeriesExclusion(db, master.id, occurrenceDate, null);
+        addSeriesExclusion(db, master.id, occurrenceStart, null);
         continue;
       }
       const overrideValidation = validateImportedEvent(override.event, calendarId);
       if (!overrideValidation.ok) {
         unsupported += 1;
         notes.push(unsupportedNote(override, overrideValidation.error));
-        addSeriesExclusion(db, master.id, occurrenceDate, null);
+        addSeriesExclusion(db, master.id, occurrenceStart, null);
         continue;
       }
       const detached = createImportedEvent(
@@ -506,11 +512,11 @@ function importParsedFile(
         overrideValidation.value,
       );
       created += 1;
-      addSeriesExclusion(db, master.id, occurrenceDate, detached.id);
+      addSeriesExclusion(db, master.id, occurrenceStart, detached.id);
     }
 
-    for (const exclusionDate of masterEvent.exclusions) {
-      addSeriesExclusion(db, master.id, exclusionDate, null);
+    for (const exclusionStart of masterEvent.exclusions) {
+      addSeriesExclusion(db, master.id, exclusionStart, null);
     }
   }
 

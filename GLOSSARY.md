@@ -36,6 +36,9 @@ _Avoid_: Repeating event, repeat
 A single instance of a series. An occurrence belongs to its series unless it is excluded or detached.
 _Avoid_: Instance, copy, repeat
 
+**Occurrence identity**:
+The original start of an occurrence: a UTC instant for a timed event or an ISO date for an all-day event. A standalone event's occurrence identity is its own start.
+
 **Recurrence rule**:
 The pattern that generates a series' occurrences: daily, weekly, monthly, or yearly, with an interval, optional weekdays for weekly series, and an end condition.
 _Avoid_: Repeat pattern, RRULE (outside iCalendar exchange)

@@ -515,7 +515,7 @@
 .week-allday {
   position: sticky;
   top: var(--week-head-height);
-  z-index: 2;
+  z-index: 6;
   display: grid;
   grid-template-columns: var(--time-rail-width) repeat(var(--view-columns, 7), minmax(0, 1fr));
   align-items: center;
@@ -726,6 +726,16 @@
 .event-block__time {
   font-size: var(--font-size-2xs);
   font-weight: var(--font-weight-medium);
+}
+
+.week-column .event-block {
+  container-type: inline-size;
+}
+
+@container (max-width: 64px) {
+  .event-block__time {
+    display: none;
+  }
 }
 
 .event-block[data-calendar-color='blue'],
@@ -1199,7 +1209,7 @@
 /* Search overlay */
 .search-dialog {
   position: fixed;
-  top: 88px;
+  top: calc(var(--topbar-height) + var(--toolbar-height) + var(--space-4));
   left: 50%;
   z-index: 21;
   display: flex;
@@ -1435,6 +1445,23 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-7);
+}
+
+.form__datetime {
+  display: flex;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.form__datetime .form__input--date {
+  flex: 1;
+  min-width: 0;
+}
+
+.form__datetime .form__input--time {
+  flex: none;
+  width: 104px;
+  font-variant-numeric: tabular-nums;
 }
 
 .form__repeat {
