@@ -249,11 +249,9 @@ describe('request security guard', () => {
         done(null, body);
       },
     );
-    app.post(
-      '/api/later-import',
-      { config: { security: { allowNonJsonBody: true } } },
-      () => ({ ok: true }),
-    );
+    app.post('/api/later-import', { config: { security: { allowNonJsonBody: true } } }, () => ({
+      ok: true,
+    }));
 
     try {
       const host = '127.0.0.1:3000';
