@@ -1,7 +1,9 @@
+import { useRef, useState } from 'react';
 import type { DateTime } from 'luxon';
 import type { CalendarSummary, WeekStart } from '@roka/core';
 import { formatGmtOffset } from '../lib/dates';
 import { CalendarList } from './CalendarList';
+import { ExportDialog } from './ExportDialog';
 import { MiniMonth } from './MiniMonth';
 
 interface SidebarProps {
@@ -27,6 +29,9 @@ export function Sidebar({
   onAnnounce,
   onOpenSettings,
 }: SidebarProps) {
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportOpener = useRef<HTMLButtonElement | null>(null);
+
   return (
     <aside className="sidebar" aria-label="Calendars and navigation">
       <MiniMonth
@@ -42,7 +47,14 @@ export function Sidebar({
           <button type="button" className="link-button">
             Import .ics
           </button>
-          <button type="button" className="link-button">
+          <button
+            type="button"
+            id="sidebar-export"
+            className="link-button"
+            ref={exportOpener}
+            aria-haspopup="dialog"
+            onClick={() => setExportOpen(true)}
+          >
             Export
           </button>
         </div>
@@ -63,6 +75,13 @@ export function Sidebar({
           </button>
         </div>
       </footer>
+      <ExportDialog
+        open={exportOpen}
+        calendars={calendars}
+        opener={exportOpener.current}
+        onClose={() => setExportOpen(false)}
+        onAnnounce={onAnnounce}
+      />
     </aside>
   );
 }

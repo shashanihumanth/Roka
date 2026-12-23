@@ -210,3 +210,36 @@ export async function undoDelete(token: string): Promise<EventRecord> {
   const response = await request(`/api/undo/${encodeURIComponent(token)}`, { method: 'POST' });
   return readJson<EventRecord>(response);
 }
+
+/** A downloaded export file and the filename the server chose for it. */
+export interface ExportDownload {
+  blob: Blob;
+  filename: string;
+}
+
+function filenameFromDisposition(disposition: string | null, fallback: string): string {
+  if (disposition === null) {
+    return fallback;
+  }
+  const match = /filename="?([^";]+)"?/i.exec(disposition);
+  return match?.[1] ?? fallback;
+}
+
+async function downloadExport(path: string, fallbackFilename: string): Promise<ExportDownload> {
+  const response = await request(path);
+  return {
+    blob: await response.blob(),
+    filename: filenameFromDisposition(
+      response.headers.get('content-disposition'),
+      fallbackFilename,
+    ),
+  };
+}
+
+export function exportCalendarFile(id: string): Promise<ExportDownload> {
+  return downloadExport(`/api/calendars/${encodeURIComponent(id)}/export.ics`, 'calendar.ics');
+}
+
+export function exportAllCalendarsFile(): Promise<ExportDownload> {
+  return downloadExport('/api/export.zip', 'roka-calendars.zip');
+}

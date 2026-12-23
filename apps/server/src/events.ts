@@ -108,6 +108,12 @@ FROM events
 WHERE recurrence_frequency IS NOT NULL
 ORDER BY id`;
 
+const SELECT_CALENDAR_EVENTS = `
+SELECT ${SELECT_EVENT_COLUMNS}
+FROM events
+WHERE calendar_id = ?
+ORDER BY COALESCE(start_utc, start_date), id`;
+
 const SELECT_SEARCH_ROWS = `
 SELECT e.id, e.calendar_id, e.uid, e.title, e.description, e.location, e.kind,
   e.start_utc, e.end_utc, e.timezone, e.start_date, e.end_date,
@@ -477,6 +483,28 @@ function setEventRecurrence(db: Db, id: string, rule: RecurrenceRule): void {
 export function getEvent(db: Db, id: string): EventRecord | undefined {
   const row = db.prepare<[string], EventRow>(SELECT_EVENT).get(id);
   return row === undefined ? undefined : mapRow(row, detachedEventCount(db, id));
+}
+
+/** One stored event with the occurrence dates excluded from its series. */
+export interface CalendarExportEntry {
+  record: EventRecord;
+  excludedDates: string[];
+}
+
+/** Every stored event in a calendar, including its series exclusions. */
+export function listCalendarExportEntries(db: Db, calendarId: string): CalendarExportEntry[] {
+  return db
+    .prepare<[string], EventRow>(SELECT_CALENDAR_EVENTS)
+    .all(calendarId)
+    .map((row) => {
+      const record = mapRow(row);
+      return {
+        record,
+        excludedDates: record.isSeries
+          ? listExclusions(db, record.id).map((exclusion) => exclusion.occurrenceDate)
+          : [],
+      };
+    });
 }
 
 export function listOccurrences(
