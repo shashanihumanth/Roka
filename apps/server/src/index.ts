@@ -1,10 +1,15 @@
 import { buildApp } from './app.js';
+import { startBackupScheduler } from './backup.js';
 import { loadConfig } from './config.js';
 import { openDatabase } from './db.js';
 
 const config = loadConfig();
 const db = openDatabase(config.dataDir, config.migrationsDir);
-const app = buildApp(db);
+const backups = startBackupScheduler(db, {
+  dataDir: config.dataDir,
+  intervalMs: config.backupIntervalMs,
+});
+const app = buildApp(db, backups);
 
 let closing = false;
 
