@@ -50,7 +50,7 @@ describe('built web app serving', () => {
 
     const health = await fetch(`${server.baseUrl}/api/health`);
     expect(health.status).toBe(200);
-    await expect(health.json()).resolves.toMatchObject({ status: 'ok', schemaVersion: 5 });
+    await expect(health.json()).resolves.toMatchObject({ status: 'ok', schemaVersion: 6 });
 
     const missingApi = await fetch(`${server.baseUrl}/api/does-not-exist`);
     expect(missingApi.status).toBe(404);

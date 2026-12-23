@@ -12,6 +12,7 @@ import { UndoToast } from '../components/UndoToast';
 import { Button } from '../components/ui/Button';
 import {
   fetchCalendars,
+  fetchEvent,
   fetchEvents,
   loadSettings,
   undoDelete,
@@ -60,33 +61,6 @@ interface CalendarShellProps {
 interface DialogState {
   initial: EventDialogInitial;
   opener: HTMLElement | null;
-}
-
-function eventFromOccurrence(occurrence: EventOccurrence): EventRecord {
-  const common = {
-    id: occurrence.eventId,
-    uid: occurrence.eventId,
-    calendarId: occurrence.calendarId,
-    title: occurrence.title,
-    description: occurrence.description,
-    location: occurrence.location,
-    isSeries: occurrence.isSeries,
-  };
-  if (occurrence.kind === 'timed') {
-    return {
-      ...common,
-      kind: 'timed',
-      startUtc: occurrence.startUtc,
-      endUtc: occurrence.endUtc,
-      timezone: occurrence.timezone,
-    };
-  }
-  return {
-    ...common,
-    kind: 'all_day',
-    startDate: occurrence.startDate,
-    endDate: occurrence.endDate,
-  };
 }
 
 function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
@@ -197,10 +171,13 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
   };
 
   const openEvent = (occurrence: EventOccurrence, opener: HTMLElement) => {
-    setDialog({
-      initial: { mode: 'edit', event: eventFromOccurrence(occurrence) },
-      opener,
-    });
+    void fetchEvent(occurrence.eventId)
+      .then((event) => {
+        setDialog({ initial: { mode: 'edit', event }, opener });
+      })
+      .catch((error: unknown) => {
+        setAnnouncement(error instanceof Error ? error.message : 'Roka could not open the event.');
+      });
   };
 
   const handleSaved = (event: EventRecord, mode: 'create' | 'edit') => {

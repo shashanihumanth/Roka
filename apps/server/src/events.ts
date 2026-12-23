@@ -1,10 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { DateTime } from 'luxon';
-import type {
-  EventCreateFields,
-  EventOccurrence,
-  EventRecord,
-  EventUpdateFields,
+import {
+  generateRecurrenceDates,
+  resolveSeriesOccurrence,
+  seriesStartDate,
+  type EventCreateFields,
+  type EventOccurrence,
+  type EventRecord,
+  type EventTiming,
+  type EventUpdateFields,
+  type RecurrenceEnd,
+  type RecurrenceFrequency,
+  type RecurrenceRule,
 } from '@roka/core';
 import type { Db } from './db.js';
 
@@ -21,113 +28,210 @@ interface EventRow {
   timezone: string | null;
   start_date: string | null;
   end_date: string | null;
+  recurrence_frequency: string | null;
+  recurrence_interval: number | null;
+  recurrence_weekdays: string | null;
+  recurrence_end_kind: string | null;
+  recurrence_end_date: string | null;
+  recurrence_count: number | null;
 }
 
-type EventInsert =
-  | {
-      id: string;
-      uid: string;
-      calendarId: string;
-      title: string;
-      description: string;
-      location: string;
-      kind: 'timed';
-      startUtc: string;
-      endUtc: string;
-      timezone: string;
-    }
-  | {
-      id: string;
-      uid: string;
-      calendarId: string;
-      title: string;
-      description: string;
-      location: string;
-      kind: 'all_day';
-      startDate: string;
-      endDate: string;
-    };
+type EventInsert = {
+  id: string;
+  uid: string;
+  calendarId: string;
+  title: string;
+  description: string;
+  location: string;
+  recurrence: RecurrenceRule | null;
+} & EventTiming;
 
 const SELECT_EVENT_COLUMNS = `
 id, calendar_id, uid, title, description, location, kind,
-start_utc, end_utc, timezone, start_date, end_date`;
+start_utc, end_utc, timezone, start_date, end_date,
+recurrence_frequency, recurrence_interval, recurrence_weekdays,
+recurrence_end_kind, recurrence_end_date, recurrence_count`;
 
 const SELECT_EVENT = `SELECT ${SELECT_EVENT_COLUMNS} FROM events WHERE id = ?`;
 
-const SELECT_OCCURRENCES = `
+const SELECT_STANDALONE_OCCURRENCES = `
 SELECT ${SELECT_EVENT_COLUMNS}
 FROM events
-WHERE (kind = 'timed' AND start_utc < ? AND end_utc > ?)
-   OR (kind = 'all_day' AND start_date < ? AND end_date > ?)
+WHERE recurrence_frequency IS NULL
+  AND (
+    (kind = 'timed' AND start_utc < ? AND end_utc > ?)
+    OR (kind = 'all_day' AND start_date < ? AND end_date > ?)
+  )
 ORDER BY COALESCE(start_utc, start_date), id`;
 
-function mapRow(row: EventRow): EventRecord {
-  if (row.kind === 'timed') {
+const SELECT_SERIES = `
+SELECT ${SELECT_EVENT_COLUMNS}
+FROM events
+WHERE recurrence_frequency IS NOT NULL
+ORDER BY id`;
+
+const RECURRENCE_FREQUENCIES: readonly RecurrenceFrequency[] = [
+  'daily',
+  'weekly',
+  'monthly',
+  'yearly',
+];
+
+const RECURRENCE_END_KINDS: readonly string[] = ['never', 'until', 'after'];
+
+interface RecurrenceColumns {
+  frequency: string | null;
+  interval: number | null;
+  weekdays: string | null;
+  endKind: string | null;
+  endDate: string | null;
+  count: number | null;
+}
+
+function recurrenceColumns(rule: RecurrenceRule | null): RecurrenceColumns {
+  if (rule === null) {
     return {
-      id: row.id,
-      uid: row.uid,
-      calendarId: row.calendar_id,
-      title: row.title,
-      description: row.description,
-      location: row.location,
-      kind: 'timed',
-      startUtc: row.start_utc ?? '',
-      endUtc: row.end_utc ?? '',
-      timezone: row.timezone ?? 'UTC',
-      isSeries: false,
+      frequency: null,
+      interval: null,
+      weekdays: null,
+      endKind: null,
+      endDate: null,
+      count: null,
     };
   }
   return {
+    frequency: rule.frequency,
+    interval: rule.interval,
+    weekdays:
+      rule.frequency === 'weekly' && rule.weekdays !== null ? rule.weekdays.join(',') : null,
+    endKind: rule.end.kind,
+    endDate: rule.end.kind === 'until' ? rule.end.date : null,
+    count: rule.end.kind === 'after' ? rule.end.count : null,
+  };
+}
+
+function mapRecurrence(row: EventRow): RecurrenceRule | null {
+  const frequency = row.recurrence_frequency;
+  const endKind = row.recurrence_end_kind;
+  if (
+    frequency === null ||
+    !(RECURRENCE_FREQUENCIES as readonly string[]).includes(frequency) ||
+    endKind === null ||
+    !RECURRENCE_END_KINDS.includes(endKind)
+  ) {
+    return null;
+  }
+
+  const weekdays =
+    frequency === 'weekly' && row.recurrence_weekdays !== null && row.recurrence_weekdays !== ''
+      ? row.recurrence_weekdays
+          .split(',')
+          .filter((part) => part.length > 0)
+          .map((part) => Number(part))
+      : null;
+
+  let end: RecurrenceEnd;
+  if (endKind === 'until') {
+    end = { kind: 'until', date: row.recurrence_end_date ?? '' };
+  } else if (endKind === 'after') {
+    end = { kind: 'after', count: row.recurrence_count ?? 1 };
+  } else {
+    end = { kind: 'never' };
+  }
+
+  return {
+    frequency: frequency as RecurrenceFrequency,
+    interval: row.recurrence_interval ?? 1,
+    weekdays,
+    end,
+  };
+}
+
+function mapRow(row: EventRow): EventRecord {
+  const recurrence = mapRecurrence(row);
+  const common = {
     id: row.id,
     uid: row.uid,
     calendarId: row.calendar_id,
     title: row.title,
     description: row.description,
     location: row.location,
-    kind: 'all_day',
-    startDate: row.start_date ?? '',
-    endDate: row.end_date ?? '',
-    isSeries: false,
-  };
-}
-
-function mapOccurrence(row: EventRow): EventOccurrence {
-  const common = {
-    eventId: row.id,
-    calendarId: row.calendar_id,
-    title: row.title,
-    description: row.description,
-    location: row.location,
-    isSeries: false,
+    isSeries: recurrence !== null,
+    recurrence,
   };
   if (row.kind === 'timed') {
-    const startUtc = row.start_utc ?? '';
     return {
       ...common,
-      occurrenceStart: startUtc,
       kind: 'timed',
-      startUtc,
+      startUtc: row.start_utc ?? '',
       endUtc: row.end_utc ?? '',
       timezone: row.timezone ?? 'UTC',
     };
   }
-  const startDate = row.start_date ?? '';
   return {
     ...common,
-    occurrenceStart: startDate,
     kind: 'all_day',
-    startDate,
+    startDate: row.start_date ?? '',
     endDate: row.end_date ?? '',
   };
 }
 
+function timingOf(record: EventRecord): EventTiming {
+  if (record.kind === 'timed') {
+    return {
+      kind: 'timed',
+      startUtc: record.startUtc,
+      endUtc: record.endUtc,
+      timezone: record.timezone,
+    };
+  }
+  return { kind: 'all_day', startDate: record.startDate, endDate: record.endDate };
+}
+
+function occurrenceFromRecord(record: EventRecord, timing: EventTiming): EventOccurrence {
+  const common = {
+    eventId: record.id,
+    calendarId: record.calendarId,
+    title: record.title,
+    description: record.description,
+    location: record.location,
+    isSeries: record.isSeries,
+    recurrence: record.recurrence,
+  };
+  if (timing.kind === 'timed') {
+    return {
+      ...common,
+      occurrenceStart: timing.startUtc,
+      kind: 'timed',
+      startUtc: timing.startUtc,
+      endUtc: timing.endUtc,
+      timezone: timing.timezone,
+    };
+  }
+  return {
+    ...common,
+    occurrenceStart: timing.startDate,
+    kind: 'all_day',
+    startDate: timing.startDate,
+    endDate: timing.endDate,
+  };
+}
+
+function mapOccurrence(row: EventRow): EventOccurrence {
+  const record = mapRow(row);
+  return occurrenceFromRecord(record, timingOf(record));
+}
+
 function insertEvent(db: Db, event: EventInsert): void {
+  const recurrence = recurrenceColumns(event.recurrence);
   if (event.kind === 'timed') {
     db.prepare(
       `INSERT INTO events
         (id, calendar_id, uid, title, description, location, kind,
-         start_utc, end_utc, timezone, start_date, end_date)
-       VALUES (?, ?, ?, ?, ?, ?, 'timed', ?, ?, ?, NULL, NULL)`,
+         start_utc, end_utc, timezone, start_date, end_date,
+         recurrence_frequency, recurrence_interval, recurrence_weekdays,
+         recurrence_end_kind, recurrence_end_date, recurrence_count)
+       VALUES (?, ?, ?, ?, ?, ?, 'timed', ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?)`,
     ).run(
       event.id,
       event.calendarId,
@@ -138,14 +242,22 @@ function insertEvent(db: Db, event: EventInsert): void {
       event.startUtc,
       event.endUtc,
       event.timezone,
+      recurrence.frequency,
+      recurrence.interval,
+      recurrence.weekdays,
+      recurrence.endKind,
+      recurrence.endDate,
+      recurrence.count,
     );
     return;
   }
   db.prepare(
     `INSERT INTO events
       (id, calendar_id, uid, title, description, location, kind,
-       start_utc, end_utc, timezone, start_date, end_date)
-     VALUES (?, ?, ?, ?, ?, ?, 'all_day', NULL, NULL, NULL, ?, ?)`,
+       start_utc, end_utc, timezone, start_date, end_date,
+       recurrence_frequency, recurrence_interval, recurrence_weekdays,
+       recurrence_end_kind, recurrence_end_date, recurrence_count)
+     VALUES (?, ?, ?, ?, ?, ?, 'all_day', NULL, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     event.id,
     event.calendarId,
@@ -155,6 +267,12 @@ function insertEvent(db: Db, event: EventInsert): void {
     event.location,
     event.startDate,
     event.endDate,
+    recurrence.frequency,
+    recurrence.interval,
+    recurrence.weekdays,
+    recurrence.endKind,
+    recurrence.endDate,
+    recurrence.count,
   );
 }
 
@@ -171,10 +289,81 @@ export function listOccurrences(
 ): EventOccurrence[] {
   const rangeStart = DateTime.fromISO(from, { zone: displayTimezone }).startOf('day').toUTC();
   const rangeEnd = DateTime.fromISO(to, { zone: displayTimezone }).startOf('day').toUTC();
-  const rows = db
-    .prepare<[string, string, string, string], EventRow>(SELECT_OCCURRENCES)
-    .all(rangeEnd.toISO() ?? '', rangeStart.toISO() ?? '', to, from);
-  return rows.map(mapOccurrence);
+  const rangeStartIso = rangeStart.toISO() ?? '';
+  const rangeEndIso = rangeEnd.toISO() ?? '';
+  const rangeStartMs = rangeStart.toMillis();
+  const rangeEndMs = rangeEnd.toMillis();
+
+  const standaloneRows = db
+    .prepare<[string, string, string, string], EventRow>(SELECT_STANDALONE_OCCURRENCES)
+    .all(rangeEndIso, rangeStartIso, to, from);
+  const occurrences = standaloneRows.map(mapOccurrence);
+
+  const seriesRows = db.prepare<[], EventRow>(SELECT_SERIES).all();
+  for (const row of seriesRows) {
+    const record = mapRow(row);
+    const rule = record.recurrence;
+    if (rule === null) {
+      continue;
+    }
+    const startDate = seriesStartDate(record);
+
+    if (record.kind === 'timed') {
+      const durationMs =
+        DateTime.fromISO(record.endUtc, { zone: 'utc' }).toMillis() -
+        DateTime.fromISO(record.startUtc, { zone: 'utc' }).toMillis();
+      const searchFrom = DateTime.fromMillis(rangeStartMs - Math.max(0, durationMs), {
+        zone: record.timezone,
+      })
+        .minus({ days: 1 })
+        .toISODate();
+      const searchTo = DateTime.fromMillis(rangeEndMs, { zone: record.timezone })
+        .plus({ days: 1 })
+        .toISODate();
+      if (searchFrom === null || searchTo === null) {
+        continue;
+      }
+      for (const occurrenceDate of generateRecurrenceDates(rule, startDate, searchFrom, searchTo)) {
+        const timing = resolveSeriesOccurrence(record, occurrenceDate.date);
+        if (timing.kind !== 'timed') {
+          continue;
+        }
+        const startMs = DateTime.fromISO(timing.startUtc, { zone: 'utc' }).toMillis();
+        const endMs = DateTime.fromISO(timing.endUtc, { zone: 'utc' }).toMillis();
+        if (endMs <= rangeStartMs || startMs >= rangeEndMs) {
+          continue;
+        }
+        occurrences.push(occurrenceFromRecord(record, timing));
+      }
+      continue;
+    }
+
+    const seriesStart = DateTime.fromISO(record.startDate, { zone: 'utc' });
+    const seriesEnd = DateTime.fromISO(record.endDate, { zone: 'utc' });
+    const daySpan = Math.max(1, Math.round(seriesEnd.diff(seriesStart, 'days').days));
+    const searchFrom = DateTime.fromISO(from, { zone: 'utc' }).minus({ days: daySpan }).toISODate();
+    const searchTo = DateTime.fromISO(to, { zone: 'utc' }).minus({ days: 1 }).toISODate();
+    if (searchFrom === null || searchTo === null) {
+      continue;
+    }
+    for (const occurrenceDate of generateRecurrenceDates(rule, startDate, searchFrom, searchTo)) {
+      const timing = resolveSeriesOccurrence(record, occurrenceDate.date);
+      if (timing.kind !== 'all_day') {
+        continue;
+      }
+      if (timing.endDate <= from || timing.startDate >= to) {
+        continue;
+      }
+      occurrences.push(occurrenceFromRecord(record, timing));
+    }
+  }
+
+  occurrences.sort(
+    (left, right) =>
+      left.occurrenceStart.localeCompare(right.occurrenceStart) ||
+      left.eventId.localeCompare(right.eventId),
+  );
+  return occurrences;
 }
 
 export function createEvent(db: Db, fields: EventCreateFields): EventRecord {
@@ -188,6 +377,7 @@ export function createEvent(db: Db, fields: EventCreateFields): EventRecord {
       title: fields.title,
       description: fields.description,
       location: fields.location,
+      recurrence: fields.recurrence,
       kind: 'timed',
       startUtc: fields.startUtc,
       endUtc: fields.endUtc,
@@ -201,6 +391,7 @@ export function createEvent(db: Db, fields: EventCreateFields): EventRecord {
       title: fields.title,
       description: fields.description,
       location: fields.location,
+      recurrence: fields.recurrence,
       kind: 'all_day',
       startDate: fields.startDate,
       endDate: fields.endDate,
@@ -214,11 +405,14 @@ export function updateEvent(
   id: string,
   fields: EventUpdateFields,
 ): EventRecord | undefined {
+  const recurrence = recurrenceColumns(fields.recurrence);
   if (fields.kind === 'timed') {
     db.prepare(
       `UPDATE events
        SET calendar_id = ?, title = ?, description = ?, location = ?, kind = 'timed',
            start_utc = ?, end_utc = ?, timezone = ?, start_date = NULL, end_date = NULL,
+           recurrence_frequency = ?, recurrence_interval = ?, recurrence_weekdays = ?,
+           recurrence_end_kind = ?, recurrence_end_date = ?, recurrence_count = ?,
            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
        WHERE id = ?`,
     ).run(
@@ -229,6 +423,12 @@ export function updateEvent(
       fields.startUtc,
       fields.endUtc,
       fields.timezone,
+      recurrence.frequency,
+      recurrence.interval,
+      recurrence.weekdays,
+      recurrence.endKind,
+      recurrence.endDate,
+      recurrence.count,
       id,
     );
   } else {
@@ -236,6 +436,8 @@ export function updateEvent(
       `UPDATE events
        SET calendar_id = ?, title = ?, description = ?, location = ?, kind = 'all_day',
            start_utc = NULL, end_utc = NULL, timezone = NULL, start_date = ?, end_date = ?,
+           recurrence_frequency = ?, recurrence_interval = ?, recurrence_weekdays = ?,
+           recurrence_end_kind = ?, recurrence_end_date = ?, recurrence_count = ?,
            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
        WHERE id = ?`,
     ).run(
@@ -245,6 +447,12 @@ export function updateEvent(
       fields.location,
       fields.startDate,
       fields.endDate,
+      recurrence.frequency,
+      recurrence.interval,
+      recurrence.weekdays,
+      recurrence.endKind,
+      recurrence.endDate,
+      recurrence.count,
       id,
     );
   }
@@ -269,6 +477,7 @@ export function restoreEvent(db: Db, event: EventRecord): EventRecord {
       title: event.title,
       description: event.description,
       location: event.location,
+      recurrence: event.recurrence,
       kind: 'timed',
       startUtc: event.startUtc,
       endUtc: event.endUtc,
@@ -282,6 +491,7 @@ export function restoreEvent(db: Db, event: EventRecord): EventRecord {
       title: event.title,
       description: event.description,
       location: event.location,
+      recurrence: event.recurrence,
       kind: 'all_day',
       startDate: event.startDate,
       endDate: event.endDate,
