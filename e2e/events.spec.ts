@@ -15,7 +15,7 @@ async function openWeek(page: Page, server: TestServer): Promise<void> {
 async function createEvent(server: TestServer, body: Record<string, unknown>): Promise<string> {
   const response = await fetch(`${server.baseUrl}/api/events`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: server.baseUrl },
     body: JSON.stringify(body),
   });
   expect(response.status).toBe(201);
@@ -143,7 +143,7 @@ test('creates a multi-day all-day event that spans the all-day row', async ({ pa
 async function setDisplayTimezone(server: TestServer, displayTimezone: string): Promise<void> {
   const response = await fetch(`${server.baseUrl}/api/settings`, {
     method: 'PATCH',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: server.baseUrl },
     body: JSON.stringify({ displayTimezone }),
   });
   expect(response.status).toBe(200);

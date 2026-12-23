@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 export interface TestServer {
   baseUrl: string;
   dataDir: string;
+  output(): string;
   stop(): Promise<void>;
 }
 
@@ -55,6 +56,9 @@ export async function startServer(options: StartServerOptions = {}): Promise<Tes
     return {
       baseUrl,
       dataDir,
+      output() {
+        return output;
+      },
       async stop() {
         await stopChild(child);
         if (createdDataDir) {

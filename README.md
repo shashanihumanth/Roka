@@ -107,6 +107,8 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, commands, commit rules, tests
 
 Report security vulnerabilities privately through GitHub as described in [SECURITY.md](SECURITY.md). Please do not open a public issue for a security problem.
 
+The server accepts mutating API requests only for a loopback `Host` (`localhost`, `127.0.0.1`, or `[::1]`, on any port) with a matching `Origin`, and requires `application/json` for mutating request bodies. Responses carry a self-only Content-Security-Policy and safety headers, with no CORS headers. Request bodies and event content are not logged.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

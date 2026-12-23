@@ -32,7 +32,7 @@ async function freshDataDir(): Promise<string> {
 async function setDisplayTimezone(server: TestServer, displayTimezone: string): Promise<void> {
   const response = await fetch(`${server.baseUrl}/api/settings`, {
     method: 'PATCH',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: server.baseUrl },
     body: JSON.stringify({ displayTimezone }),
   });
   expect(response.status).toBe(200);
@@ -41,7 +41,7 @@ async function setDisplayTimezone(server: TestServer, displayTimezone: string): 
 function postEvent(server: TestServer, body: unknown): Promise<Response> {
   return fetch(`${server.baseUrl}/api/events`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: server.baseUrl },
     body: JSON.stringify(body),
   });
 }
@@ -49,7 +49,7 @@ function postEvent(server: TestServer, body: unknown): Promise<Response> {
 function patchEvent(server: TestServer, id: string, body: unknown): Promise<Response> {
   return fetch(`${server.baseUrl}/api/events/${id}`, {
     method: 'PATCH',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: server.baseUrl },
     body: JSON.stringify(body),
   });
 }
@@ -80,13 +80,19 @@ async function deleteEvent(
   server: TestServer,
   id: string,
 ): Promise<{ undoToken: string; expiresAt: string }> {
-  const response = await fetch(`${server.baseUrl}/api/events/${id}`, { method: 'DELETE' });
+  const response = await fetch(`${server.baseUrl}/api/events/${id}`, {
+    method: 'DELETE',
+    headers: { origin: server.baseUrl },
+  });
   expect(response.status).toBe(200);
   return (await response.json()) as { undoToken: string; expiresAt: string };
 }
 
 function undo(server: TestServer, token: string): Promise<Response> {
-  return fetch(`${server.baseUrl}/api/undo/${encodeURIComponent(token)}`, { method: 'POST' });
+  return fetch(`${server.baseUrl}/api/undo/${encodeURIComponent(token)}`, {
+    method: 'POST',
+    headers: { origin: server.baseUrl },
+  });
 }
 
 describe('events API', () => {
@@ -389,9 +395,14 @@ describe('events API', () => {
 
     expect((await undo(server, deletion.undoToken)).status).toBe(404);
     expect((await undo(server, 'unknown-token')).status).toBe(404);
-    expect((await fetch(`${server.baseUrl}/api/events/missing`, { method: 'DELETE' })).status).toBe(
-      404,
-    );
+    expect(
+      (
+        await fetch(`${server.baseUrl}/api/events/missing`, {
+          method: 'DELETE',
+          headers: { origin: server.baseUrl },
+        })
+      ).status,
+    ).toBe(404);
   });
 
   it('expires undo after five seconds and leaves the deletion in place', async () => {
@@ -462,7 +473,10 @@ describe('events API', () => {
 
     const deletion = await deleteEvent(server, first.id);
     expect((await undo(server, deletion.undoToken)).status).toBe(200);
-    await fetch(`${server.baseUrl}/api/events/${first.id}`, { method: 'DELETE' });
+    await fetch(`${server.baseUrl}/api/events/${first.id}`, {
+      method: 'DELETE',
+      headers: { origin: server.baseUrl },
+    });
     const afterDelete = (await (
       await fetch(`${server.baseUrl}/api/calendars`)
     ).json()) as CalendarSummary[];
