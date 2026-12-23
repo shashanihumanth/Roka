@@ -243,7 +243,7 @@ describe('request security guard', () => {
     const app = buildApp(db);
     app.post('/api/later', () => ({ ok: true }));
     app.addContentTypeParser(
-      'multipart/form-data',
+      'application/x-www-form-urlencoded',
       { parseAs: 'string' },
       (_request, body, done) => {
         done(null, body);
@@ -275,20 +275,20 @@ describe('request security guard', () => {
       expect(accepted.statusCode).toBe(200);
       expect(accepted.json()).toEqual({ ok: true });
 
-      const multipart = 'multipart/form-data; boundary=----roka';
+      const form = 'application/x-www-form-urlencoded';
       const uploadRejected = await app.inject({
         method: 'POST',
         url: '/api/later-import',
-        headers: { host, 'content-type': multipart },
-        payload: '------roka--',
+        headers: { host, 'content-type': form },
+        payload: 'a=b',
       });
       expect(uploadRejected.statusCode).toBe(403);
 
       const uploadAccepted = await app.inject({
         method: 'POST',
         url: '/api/later-import',
-        headers: { host, origin, 'content-type': multipart },
-        payload: '------roka--',
+        headers: { host, origin, 'content-type': form },
+        payload: 'a=b',
       });
       expect(uploadAccepted.statusCode).toBe(200);
     } finally {

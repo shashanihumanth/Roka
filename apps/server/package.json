@@ -17,6 +17,7 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@fastify/multipart": "^9.4.0",
     "@fastify/static": "^11.0.0",
     "@roka/core": "workspace:*",
     "@touch4it/ical-timezones": "^1.9.0",

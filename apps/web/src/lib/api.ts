@@ -5,6 +5,7 @@ import type {
   EventOccurrence,
   EventRecord,
   EventSearchResult,
+  ImportReport,
   OccurrenceScope,
   RecurrenceRule,
   Settings,
@@ -242,4 +243,65 @@ export function exportCalendarFile(id: string): Promise<ExportDownload> {
 
 export function exportAllCalendarsFile(): Promise<ExportDownload> {
   return downloadExport('/api/export.zip', 'roka-calendars.zip');
+}
+
+/** How an import upload is progressing. */
+export interface ImportProgress {
+  phase: 'uploading' | 'importing';
+  /** Fraction of the upload sent, from 0 to 1. */
+  percent: number;
+}
+
+/**
+ * Uploads one or more .ics files, or one .zip, to `POST /api/import`. The
+ * target calendar applies only when the upload is a single .ics file.
+ */
+export function importFiles(
+  files: readonly File[],
+  targetCalendarId: string | null,
+  onProgress?: (progress: ImportProgress) => void,
+): Promise<ImportReport> {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    if (targetCalendarId !== null) {
+      form.append('calendarId', targetCalendarId);
+    }
+    for (const file of files) {
+      form.append('files', file, file.name);
+    }
+    const request = new XMLHttpRequest();
+    request.open('POST', '/api/import');
+    request.responseType = 'json';
+    request.upload.addEventListener('progress', (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress?.({ phase: 'uploading', percent: Math.min(1, event.loaded / event.total) });
+      }
+    });
+    request.upload.addEventListener('load', () => {
+      onProgress?.({ phase: 'importing', percent: 1 });
+    });
+    request.addEventListener('load', () => {
+      if (request.status >= 200 && request.status < 300) {
+        resolve(request.response as ImportReport);
+        return;
+      }
+      const payload = request.response as { error?: unknown } | null;
+      const message =
+        payload !== null &&
+        typeof payload === 'object' &&
+        typeof payload.error === 'string' &&
+        payload.error.length > 0
+          ? payload.error
+          : `Roka returned HTTP ${request.status}.`;
+      reject(new ApiError(message, request.status));
+    });
+    request.addEventListener('error', () => {
+      reject(new ApiError('Roka could not reach its local server.', 0));
+    });
+    request.addEventListener('abort', () => {
+      reject(new ApiError('The import was cancelled.', 0));
+    });
+    onProgress?.({ phase: 'uploading', percent: 0 });
+    request.send(form);
+  });
 }

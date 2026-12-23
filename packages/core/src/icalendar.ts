@@ -1,3 +1,4 @@
+import type { CalendarSummary } from './calendars.js';
 import type { EventRecord, EventTiming } from './events.js';
 import type { RecurrenceRule } from './recurrence.js';
 
@@ -60,4 +61,32 @@ export function sanitiseFilenamePart(value: string): string {
 /** The download filename for one calendar's `.ics` export. */
 export function calendarExportFilename(calendarName: string): string {
   return `${sanitiseFilenamePart(calendarName)}.ics`;
+}
+
+/** What happened to one uploaded file during an import. */
+export interface ImportFileReport {
+  /** The uploaded file's name, or the `.ics` entry's name inside a `.zip`. */
+  filename: string;
+  /** The calendar the file went into; null when the file failed. */
+  calendar: CalendarSummary | null;
+  /** Count of events added to the calendar. */
+  created: number;
+  /** Count of VEVENTs skipped because their UID is already in the calendar or repeats in the file. */
+  skipped: number;
+  /** Count of VEVENTs skipped because their recurrence or timed timezone cannot be represented. */
+  unsupported: number;
+  /** Why the whole file could not be imported, or null when it was read. */
+  error: string | null;
+  /** Details about ignored iCalendar parts and skipped unsupported events. */
+  notes: string[];
+}
+
+/** The result of `POST /api/import`, with per-file details and totals. */
+export interface ImportReport {
+  files: ImportFileReport[];
+  /** Calendars created from files, in import order. */
+  createdCalendars: CalendarSummary[];
+  created: number;
+  skipped: number;
+  unsupported: number;
 }

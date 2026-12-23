@@ -461,6 +461,24 @@ function insertExclusion(
   ).run(seriesId, occurrenceDate, detachedEventId);
 }
 
+/**
+ * Marks an occurrence excluded while importing a series. An existing exclusion
+ * keeps its detached event link; a new link attaches when one is supplied.
+ */
+export function addSeriesExclusion(
+  db: Db,
+  seriesId: string,
+  occurrenceDate: string,
+  detachedEventId: string | null,
+): void {
+  db.prepare(
+    `INSERT INTO series_exclusions (series_id, occurrence_date, detached_event_id)
+     VALUES (?, ?, ?)
+     ON CONFLICT(series_id, occurrence_date) DO UPDATE
+     SET detached_event_id = COALESCE(series_exclusions.detached_event_id, excluded.detached_event_id)`,
+  ).run(seriesId, occurrenceDate, detachedEventId);
+}
+
 function setEventRecurrence(db: Db, id: string, rule: RecurrenceRule): void {
   const recurrence = recurrenceColumns(rule);
   db.prepare(
@@ -798,6 +816,23 @@ export function createEvent(db: Db, fields: EventCreateFields): EventRecord {
   const uid = `${randomUUID()}@roka.local`;
   insertFields(db, id, uid, fields);
   return getEvent(db, id) as EventRecord;
+}
+
+/** Adds an imported event while preserving the UID carried by the iCalendar file. */
+export function createImportedEvent(db: Db, uid: string, fields: EventUpdateFields): EventRecord {
+  const id = randomUUID();
+  insertFields(db, id, uid, fields);
+  return getEvent(db, id) as EventRecord;
+}
+
+/** Every event UID stored in one calendar, including detached standalone events. */
+export function calendarEventUids(db: Db, calendarId: string): Set<string> {
+  return new Set(
+    db
+      .prepare<[string], { uid: string }>('SELECT uid FROM events WHERE calendar_id = ?')
+      .all(calendarId)
+      .map((row) => row.uid),
+  );
 }
 
 export function updateEvent(

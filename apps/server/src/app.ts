@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import fastifyStatic from '@fastify/static';
+import multipart from '@fastify/multipart';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import {
   validateCalendarCreate,
@@ -38,6 +39,13 @@ import {
   updateEvent,
 } from './events.js';
 import { exportAllCalendarsFile, exportCalendarFile, type ExportFile } from './export.js';
+import {
+  importFiles,
+  ImportRequestError,
+  MAX_IMPORT_UPLOAD_BYTES,
+  type ImportRequest,
+  type ImportUploadFile,
+} from './import.js';
 import { registerRequestSecurity } from './security.js';
 import { getSettings, updateSettings } from './settings.js';
 import { UndoStore } from './undo.js';
@@ -316,9 +324,140 @@ export function buildApp(db: Db, options: BuildAppOptions = {}): FastifyInstance
     return applied.event;
   });
 
+  registerImportRoute(app, db);
   registerWebApp(app, options.webDir);
 
   return app;
+}
+
+const MAX_IMPORT_FILES = 500;
+const MAX_IMPORT_PARTS = 502;
+const IMPORT_FIELDS = new Set(['calendarId']);
+
+function multipartFailure(error: unknown): ImportRequestError | undefined {
+  if (typeof error !== 'object' || error === null || !('code' in error)) {
+    return undefined;
+  }
+  const code = String(error.code);
+  if (code === 'FST_REQ_FILE_TOO_LARGE') {
+    return new ImportRequestError(
+      413,
+      'upload_too_large',
+      `Import uploads can be at most ${MAX_IMPORT_UPLOAD_BYTES / (1024 * 1024)} MiB.`,
+    );
+  }
+  if (code.startsWith('FST_')) {
+    return new ImportRequestError(400, 'invalid_import', 'The upload could not be read.');
+  }
+  return undefined;
+}
+
+async function readImportUpload(request: FastifyRequest): Promise<ImportRequest> {
+  const files: ImportUploadFile[] = [];
+  let targetCalendarId: string | null = null;
+  let calendarFieldSeen = false;
+  let totalBytes = 0;
+  try {
+    for await (const part of request.parts()) {
+      if (part.type === 'file') {
+        if (part.fieldname !== 'files') {
+          part.file.resume();
+          throw new ImportRequestError(
+            400,
+            'invalid_import',
+            'Upload .ics and .zip files in fields named "files".',
+          );
+        }
+        const data = await part.toBuffer();
+        if (part.file.truncated) {
+          throw new ImportRequestError(
+            413,
+            'upload_too_large',
+            `Import uploads can be at most ${MAX_IMPORT_UPLOAD_BYTES / (1024 * 1024)} MiB.`,
+          );
+        }
+        totalBytes += data.byteLength;
+        if (totalBytes > MAX_IMPORT_UPLOAD_BYTES) {
+          throw new ImportRequestError(
+            413,
+            'upload_too_large',
+            `Import uploads can be at most ${MAX_IMPORT_UPLOAD_BYTES / (1024 * 1024)} MiB.`,
+          );
+        }
+        files.push({ filename: part.filename, data });
+        continue;
+      }
+      if (!IMPORT_FIELDS.has(part.fieldname)) {
+        throw new ImportRequestError(
+          400,
+          'invalid_import',
+          `Unknown import field "${part.fieldname}".`,
+        );
+      }
+      if (calendarFieldSeen) {
+        throw new ImportRequestError(
+          400,
+          'invalid_import',
+          'The calendarId field was supplied more than once.',
+        );
+      }
+      calendarFieldSeen = true;
+      const value = typeof part.value === 'string' ? part.value.trim() : '';
+      targetCalendarId = value.length > 0 ? value : null;
+    }
+  } catch (error) {
+    if (error instanceof ImportRequestError) {
+      throw error;
+    }
+    const mapped = multipartFailure(error);
+    if (mapped !== undefined) {
+      throw mapped;
+    }
+    throw error;
+  }
+  return { targetCalendarId, files };
+}
+
+function registerImportRoute(app: FastifyInstance, db: Db): void {
+  void app.register(async (scope) => {
+    await scope.register(multipart, {
+      limits: {
+        fieldNameSize: 100,
+        fieldSize: 1024,
+        fields: 4,
+        fileSize: MAX_IMPORT_UPLOAD_BYTES,
+        files: MAX_IMPORT_FILES,
+        parts: MAX_IMPORT_PARTS,
+      },
+      throwFileSizeLimit: false,
+    });
+    scope.post(
+      '/api/import',
+      { config: { security: { allowNonJsonBody: true } } },
+      async (request, reply) => {
+        if (!request.isMultipart()) {
+          return reply
+            .code(415)
+            .send(
+              errorBody('unsupported_media_type', 'Import requests must use multipart/form-data.'),
+            );
+        }
+        try {
+          const upload = await readImportUpload(request);
+          return importFiles(db, upload);
+        } catch (error) {
+          if (error instanceof ImportRequestError) {
+            return reply.code(error.status).send(errorBody(error.code, error.message));
+          }
+          const mapped = multipartFailure(error);
+          if (mapped !== undefined) {
+            return reply.code(mapped.status).send(errorBody(mapped.code, mapped.message));
+          }
+          throw error;
+        }
+      },
+    );
+  });
 }
 
 function resolveServerTimeZone(configured: string | undefined): string {

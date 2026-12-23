@@ -4,6 +4,7 @@ import type { CalendarSummary, WeekStart } from '@roka/core';
 import { formatGmtOffset } from '../lib/dates';
 import { CalendarList } from './CalendarList';
 import { ExportDialog } from './ExportDialog';
+import { ImportDialog } from './ImportDialog';
 import { MiniMonth } from './MiniMonth';
 
 interface SidebarProps {
@@ -14,6 +15,7 @@ interface SidebarProps {
   displayTimezone: string;
   weekStart: WeekStart;
   onSelectDate: (day: DateTime) => void;
+  onImported: () => void;
   onAnnounce: (message: string) => void;
 }
 
@@ -25,10 +27,13 @@ export function Sidebar({
   displayTimezone,
   weekStart,
   onSelectDate,
+  onImported,
   onAnnounce,
 }: SidebarProps) {
   const [exportOpen, setExportOpen] = useState(false);
   const exportOpener = useRef<HTMLButtonElement | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const importOpener = useRef<HTMLButtonElement | null>(null);
 
   return (
     <aside className="sidebar" aria-label="Calendars and navigation">
@@ -42,7 +47,14 @@ export function Sidebar({
       <div className="sidebar__spacer" />
       <footer className="sidebar__footer">
         <div className="sidebar__footer-row sidebar__footer-row--strong">
-          <button type="button" className="link-button">
+          <button
+            type="button"
+            id="sidebar-import"
+            className="link-button"
+            ref={importOpener}
+            aria-haspopup="dialog"
+            onClick={() => setImportOpen(true)}
+          >
             Import .ics
           </button>
           <button
@@ -74,6 +86,14 @@ export function Sidebar({
         calendars={calendars}
         opener={exportOpener.current}
         onClose={() => setExportOpen(false)}
+        onAnnounce={onAnnounce}
+      />
+      <ImportDialog
+        open={importOpen}
+        calendars={calendars}
+        opener={importOpener.current}
+        onClose={() => setImportOpen(false)}
+        onImported={onImported}
         onAnnounce={onAnnounce}
       />
     </aside>
