@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import fastifyStatic from '@fastify/static';
-import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import {
   validateCalendarCreate,
   validateCalendarPatch,
@@ -37,6 +37,7 @@ import {
   splitSeries,
   updateEvent,
 } from './events.js';
+import { exportAllCalendarsFile, exportCalendarFile, type ExportFile } from './export.js';
 import { registerRequestSecurity } from './security.js';
 import { getSettings, updateSettings } from './settings.js';
 import { UndoStore } from './undo.js';
@@ -89,6 +90,16 @@ export function buildApp(db: Db, options: BuildAppOptions = {}): FastifyInstance
   });
 
   app.get('/api/calendars', () => listCalendars(db));
+
+  app.get<{ Params: { id: string } }>('/api/calendars/:id/export.ics', (request, reply) => {
+    const file = exportCalendarFile(db, request.params.id);
+    if (file === undefined) {
+      return reply.code(404).send(errorBody('calendar_not_found', 'That calendar does not exist.'));
+    }
+    return sendExport(reply, file);
+  });
+
+  app.get('/api/export.zip', (_request, reply) => sendExport(reply, exportAllCalendarsFile(db)));
 
   app.post('/api/calendars', (request, reply) => {
     const result = validateCalendarCreate(request.body);
@@ -350,4 +361,11 @@ function isApiUrl(url: string): boolean {
 function wantsHtml(request: FastifyRequest): boolean {
   const accept = request.headers.accept ?? '';
   return accept.includes('text/html') || accept.includes('*/*');
+}
+
+function sendExport(reply: FastifyReply, file: ExportFile): FastifyReply {
+  reply.header('Content-Disposition', `attachment; filename="${file.filename}"`);
+  reply.header('Cache-Control', 'no-store');
+  reply.type(file.contentType);
+  return reply.send(file.body);
 }
