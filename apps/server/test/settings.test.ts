@@ -72,7 +72,7 @@ describe('PATCH /api/settings', () => {
 
     const response = await fetch(`${server.baseUrl}/api/settings`, {
       method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin: server.baseUrl },
       body: JSON.stringify({
         displayTimezone: 'Asia/Kolkata',
         weekStart: 'sunday',
@@ -104,7 +104,7 @@ describe('PATCH /api/settings', () => {
 
     const patch = await fetch(`${first.baseUrl}/api/settings`, {
       method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin: first.baseUrl },
       body: JSON.stringify({ displayTimezone: 'America/New_York' }),
     });
     expect(patch.status).toBe(200);
@@ -159,7 +159,7 @@ describe('PATCH /api/settings', () => {
 function patchSettings(server: TestServer, body: unknown): Promise<Response> {
   return fetch(`${server.baseUrl}/api/settings`, {
     method: 'PATCH',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: server.baseUrl },
     body: JSON.stringify(body),
   });
 }
