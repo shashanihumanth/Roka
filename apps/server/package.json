@@ -19,9 +19,13 @@
   "dependencies": {
     "@fastify/static": "^11.0.0",
     "@roka/core": "workspace:*",
+    "@touch4it/ical-timezones": "^1.9.0",
     "better-sqlite3": "^13.2.0",
     "fastify": "^5.12.10",
-    "luxon": "^3.7.2"
+    "fflate": "^0.8.4",
+    "ical-generator": "^11.1.5",
+    "luxon": "^3.7.2",
+    "node-ical": "^0.27.7"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",

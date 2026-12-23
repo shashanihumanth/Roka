@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import type { CalendarSummary } from '@roka/core';
-import { updateCalendar } from '../lib/api';
+import { exportCalendarFile, updateCalendar } from '../lib/api';
+import { saveDownload } from '../lib/download';
 import { CalendarDialogs, type CalendarDialogState } from './CalendarDialogs';
 import { EyeIcon, EyeOffIcon, MoreHorizontalIcon, PlusIcon } from './Icon';
 import { IconButton } from './ui/Button';
@@ -58,6 +59,16 @@ export function CalendarList({ calendars, onAnnounce }: CalendarListProps) {
         ? 'Calendar deleted.'
         : `Calendar deleted. Removed ${removedEvents} ${removedEvents === 1 ? 'event' : 'events'}.`,
     );
+  };
+
+  const handleExport = async (calendar: CalendarSummary) => {
+    try {
+      const file = await exportCalendarFile(calendar.id);
+      saveDownload(file);
+      onAnnounce(`Exported ${calendar.name} as ${file.filename}.`);
+    } catch (caught) {
+      onAnnounce(caught instanceof Error ? caught.message : 'Roka could not export that calendar.');
+    }
   };
 
   const openDelete = (calendar: CalendarSummary) => {
@@ -156,6 +167,12 @@ export function CalendarList({ calendars, onAnnounce }: CalendarListProps) {
                         }
                       >
                         Change colour
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item
+                        className="calendar-menu__item"
+                        onSelect={() => void handleExport(calendar)}
+                      >
+                        Export
                       </DropdownMenu.Item>
                       <DropdownMenu.Separator className="calendar-menu__separator" />
                       <DropdownMenu.Item
