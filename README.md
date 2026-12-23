@@ -2,6 +2,8 @@
 
 A local, single-user web calendar that runs entirely on your own laptop.
 
+Roka has no accounts, telemetry, analytics, external fonts, CDNs, or runtime network requests, and its server listens on loopback only.
+
 ## What is here
 
 - `packages/core`: shared TypeScript domain and API types.
@@ -21,6 +23,10 @@ The first run seeds one visible Personal calendar and settings with a Monday wee
 
 - Docker Engine with Docker Compose v2 for the container install.
 - Node.js 24 LTS or newer and pnpm 12 for development. pnpm is pinned by the `packageManager` field.
+
+## Browser support
+
+Roka targets the latest two stable versions of Chrome, Firefox, Safari, and Edge on a desktop or laptop screen 1024px wide or wider. v1 is English-only, has a single light theme, and has no phone or tablet layout.
 
 ## Install and run
 
@@ -81,12 +87,24 @@ pnpm format:check
 pnpm typecheck
 pnpm test
 pnpm build
+pnpm check:bundle
+pnpm audit --audit-level high
 pnpm test:e2e
 ```
+
+`pnpm check:bundle` scans the built web app in `apps/web/dist` for URLs that could leave the loopback interface. Run it after `pnpm build`.
 
 The browser tests use Playwright and start the built app on an OS-assigned free loopback port with a fresh temporary data directory. Install Chromium once for them with `pnpm exec playwright install chromium` (add `--with-deps` on Linux when system libraries are missing).
 
 `pnpm start` runs the built server from `apps/server/dist`. Development runs `apps/server/src` with `tsx` watch.
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, commands, commit rules, tests, and documentation guidance. Everyone taking part in the project is expected to follow [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+
+## Security
+
+Report security vulnerabilities privately through GitHub as described in [SECURITY.md](SECURITY.md). Please do not open a public issue for a security problem.
 
 ## License
 

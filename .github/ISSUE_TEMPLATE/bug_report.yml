@@ -1,0 +1,56 @@
+name: Bug report
+description: Report something that does not work as expected.
+title: 'Bug: '
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Do not include calendar data, personal details, or security problems in
+        this issue. Report security problems privately through
+        [SECURITY.md](https://github.com/shashanihumanth/Roka/blob/main/SECURITY.md).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Roka version or commit
+      description: The commit hash or release you are running.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Your operating system, browser and version, and whether you used Docker Compose or pnpm.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Remove calendar contents, credentials, and personal data before attaching.
+      render: shell
+    validations:
+      required: false
