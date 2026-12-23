@@ -120,7 +120,11 @@ export function AgendaView({
                 .join(' ')}
               aria-labelledby={`agenda-day-${group.dateKey}`}
             >
-              <h3 id={`agenda-day-${group.dateKey}`} className="agenda-day__heading">
+              <h3
+                id={`agenda-day-${group.dateKey}`}
+                className="agenda-day__heading"
+                aria-current={group.day.hasSame(today, 'day') ? 'date' : undefined}
+              >
                 {formatDayLabel(group.day)}
               </h3>
               <ul className="agenda-day__events">

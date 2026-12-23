@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
@@ -23,6 +23,7 @@ import { SearchOverlay } from '../components/SearchOverlay';
 import { SettingsDialog } from '../components/SettingsDialog';
 import { UndoToast } from '../components/UndoToast';
 import { Button } from '../components/ui/Button';
+import { calendarShortcutFor } from '../lib/shortcuts';
 import {
   fetchCalendars,
   fetchEvent,
@@ -135,6 +136,12 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
         ? today
         : monthAnchor
       : (requestedDate ?? today);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const selectedDateRef = useRef(selectedDate);
+  selectedDateRef.current = selectedDate;
+  const todayRef = useRef(today);
+  todayRef.current = today;
 
   const monthDays = view === 'month' ? monthViewDays(monthAnchor, settings.weekStart) : [];
   const days =
@@ -214,23 +221,28 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
   }, [onRoot, view, today, navigate, requestedMonth, requestedDate]);
 
   const goToDate = (day: DateTime) => {
-    if (view === 'month') {
+    if (viewRef.current === 'month') {
+      selectedDateRef.current = todayRef.current.hasSame(day, 'month')
+        ? todayRef.current
+        : day.startOf('month');
       void navigate(`/month/${day.toFormat('yyyy-MM')}`);
       return;
     }
     const isoDate = day.toISODate();
     if (isoDate !== null) {
-      void navigate(`/${view}/${isoDate}`);
+      selectedDateRef.current = day.startOf('day');
+      void navigate(`/${viewRef.current}/${isoDate}`);
     }
   };
 
   const goToView = (nextView: RoutedView) => {
-    if (nextView === view) {
+    if (nextView === viewRef.current) {
       return;
     }
-    const target =
-      nextView === 'month' ? selectedDate.toFormat('yyyy-MM') : selectedDate.toISODate();
+    const date = selectedDateRef.current;
+    const target = nextView === 'month' ? date.toFormat('yyyy-MM') : date.toISODate();
     if (target !== null) {
+      viewRef.current = nextView;
       void navigate(`/${nextView}/${target}`);
     }
   };
@@ -238,6 +250,8 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
   const openDayView = (day: DateTime) => {
     const isoDate = day.toISODate();
     if (isoDate !== null) {
+      viewRef.current = 'day';
+      selectedDateRef.current = day.startOf('day');
       void navigate(`/day/${isoDate}`);
     }
   };
@@ -272,15 +286,16 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
     if (calendar === undefined) {
       return;
     }
-    let start = selectedDate.set({ hour: 9, minute: 0, second: 0, millisecond: 0 });
-    if (selectedDate.hasSame(today, 'day')) {
+    const selected = selectedDateRef.current;
+    let start = selected.set({ hour: 9, minute: 0, second: 0, millisecond: 0 });
+    if (selected.hasSame(todayRef.current, 'day')) {
       const hasPassedMinutes =
         zonedNow.minute > 0 || zonedNow.second > 0 || zonedNow.millisecond > 0;
       const nextHour = zonedNow.hour + (hasPassedMinutes ? 1 : 0);
       start =
         nextHour >= 24
-          ? selectedDate.plus({ days: 1 }).set({ hour: 9, minute: 0, second: 0, millisecond: 0 })
-          : selectedDate.set({ hour: nextHour, minute: 0, second: 0, millisecond: 0 });
+          ? selected.plus({ days: 1 }).set({ hour: 9, minute: 0, second: 0, millisecond: 0 })
+          : selected.set({ hour: nextHour, minute: 0, second: 0, millisecond: 0 });
     }
     const startUtc = start.toUTC().toISO();
     const endUtc = start.plus({ hours: 1 }).toUTC().toISO();
@@ -510,6 +525,48 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
 
   const dismissToast = useCallback(() => setUndoToast(null), []);
 
+  const shortcutContext = useRef({ today, goToDate, goToView, openNewEvent });
+  shortcutContext.current = { today, goToDate, goToView, openNewEvent };
+
+  useEffect(() => {
+    const activeElement = (): HTMLElement | null => {
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && focused !== document.body && focused.isConnected) {
+        return focused;
+      }
+      return null;
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const shortcut = calendarShortcutFor(event);
+      if (shortcut === null) {
+        return;
+      }
+      event.preventDefault();
+      const context = shortcutContext.current;
+      if (shortcut === 'new-event') {
+        const opener = activeElement() ?? document.querySelector<HTMLElement>('.new-event-button');
+        if (opener !== null) {
+          context.openNewEvent(opener);
+        }
+        return;
+      }
+      if (shortcut === 'search') {
+        const opener = activeElement() ?? document.querySelector<HTMLElement>('.search-trigger');
+        if (opener !== null) {
+          setSearch({ opener });
+        }
+        return;
+      }
+      if (shortcut === 'today') {
+        context.goToDate(context.today);
+        return;
+      }
+      context.goToView(shortcut);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
   const handleSettingsSaved = (updated: Settings) => {
     const nextTimeZone = updated.displayTimezone ?? timeZone;
     const nextToday = todayIn(nextTimeZone, now);
@@ -519,6 +576,7 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
     if (selectedDate.hasSame(today, 'day') && !nextToday.hasSame(today, 'day')) {
       const target = view === 'month' ? nextToday.toFormat('yyyy-MM') : nextToday.toISODate();
       if (target !== null) {
+        selectedDateRef.current = nextToday;
         void navigate(`/${view}/${target}`, { replace: true });
       }
     }

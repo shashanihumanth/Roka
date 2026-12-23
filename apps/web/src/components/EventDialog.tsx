@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { DateTime } from 'luxon';
 import {
@@ -18,6 +18,7 @@ import {
   type EventWriteInput,
 } from '../lib/api';
 import { Button } from './ui/Button';
+import { CALENDAR_VIEW_SELECTOR, restoreDialogFocus } from '../lib/focus';
 import { OccurrenceScopePrompt } from './OccurrenceScopePrompt';
 
 const DATETIME_FORMAT = "yyyy-MM-dd'T'HH:mm";
@@ -496,17 +497,21 @@ export function EventDialog({
   if (opener !== null) {
     openerRef.current = opener;
   }
+  const deletedRef = useRef(false);
+  const open = initial !== null;
+  useEffect(() => {
+    if (open) {
+      deletedRef.current = false;
+    }
+  }, [open]);
 
   const restoreFocus = (event: Event) => {
-    event.preventDefault();
-    const target = openerRef.current;
-    if (target !== null && target.isConnected) {
-      target.focus();
-      return;
-    }
-    document
-      .querySelector<HTMLElement>('[aria-label="Week time grid"], [aria-label="Day time grid"]')
-      ?.focus();
+    restoreDialogFocus(event, openerRef.current, CALENDAR_VIEW_SELECTOR, deletedRef.current);
+  };
+
+  const handleDeleted = (event: EventRecord, result: DeleteEventResult) => {
+    deletedRef.current = true;
+    onDeleted(event, result);
   };
 
   return (
@@ -533,7 +538,7 @@ export function EventDialog({
               displayTimezone={displayTimezone}
               onCancel={onClose}
               onSaved={onSaved}
-              onDeleted={onDeleted}
+              onDeleted={handleDeleted}
             />
           )}
         </Dialog.Content>

@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import type { OccurrenceScope } from '@roka/core';
 import { OccurrenceScopePrompt } from './OccurrenceScopePrompt';
+import { CALENDAR_VIEW_SELECTOR, restoreDialogFocus } from '../lib/focus';
 
 interface OccurrenceScopeDialogProps {
   open: boolean;
@@ -29,15 +30,7 @@ export function OccurrenceScopeDialog({
   }
 
   const restoreFocus = (event: Event) => {
-    event.preventDefault();
-    const target = openerRef.current;
-    if (target !== null && target.isConnected) {
-      target.focus();
-      return;
-    }
-    document
-      .querySelector<HTMLElement>('[aria-label="Week time grid"], [aria-label="Day time grid"]')
-      ?.focus();
+    restoreDialogFocus(event, openerRef.current, CALENDAR_VIEW_SELECTOR);
   };
 
   return (

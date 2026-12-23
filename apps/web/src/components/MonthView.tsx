@@ -204,7 +204,7 @@ export function MonthView({
     calendarById.get(occurrence.calendarId)?.color ?? 'blue';
 
   return (
-    <section className="month-view" aria-label="Month view">
+    <section className="month-view" aria-label="Month view" tabIndex={0}>
       <div className="month-weekdays">
         {weekdayLabels.map((label, index) => (
           <span key={`${label}-${index}`} className="month-weekday">

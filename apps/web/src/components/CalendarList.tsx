@@ -130,6 +130,9 @@ export function CalendarList({ calendars, onAnnounce }: CalendarListProps) {
                       label={`More options for ${calendar.name}`}
                       compact
                       className="calendar-row__menu-trigger"
+                      onFocus={(event) => {
+                        menuOpener.current = event.currentTarget;
+                      }}
                       onClick={(event) => {
                         menuOpener.current = event.currentTarget;
                       }}

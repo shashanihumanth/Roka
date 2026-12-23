@@ -343,6 +343,7 @@ export function WeekView({
   const todayIndex = days.findIndex((day) => day.hasSame(today, 'day'));
   const minutesIntoDay = now.hour * 60 + now.minute;
   const nowTop = (minutesIntoDay / 60) * height;
+  const nowLabel = formatClockTime(now, timeFormat);
 
   const visibleEvents = events ?? [];
   const timedByDay = days.map((day) => layoutTimedEvents(day, visibleEvents, timeZone));
@@ -841,9 +842,16 @@ export function WeekView({
                 </div>
               ))}
               {todayIndex >= 0 && (
-                <div className="now-line" style={{ top: nowTop }} aria-hidden="true">
-                  <span className="now-line__dot" />
-                  <span className="now-line__label">{formatClockTime(now, timeFormat)}</span>
+                <div
+                  className="now-line"
+                  style={{ top: nowTop }}
+                  role="img"
+                  aria-label={`Current time ${nowLabel}`}
+                >
+                  <span className="now-line__dot" aria-hidden="true" />
+                  <span className="now-line__label" aria-hidden="true">
+                    {nowLabel}
+                  </span>
                 </div>
               )}
             </div>

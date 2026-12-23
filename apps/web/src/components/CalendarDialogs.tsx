@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { CALENDAR_COLOR_TOKENS, type CalendarColorToken, type CalendarSummary } from '@roka/core';
 import { createCalendar, deleteCalendar, updateCalendar } from '../lib/api';
@@ -39,15 +39,28 @@ export function CalendarDialogs({
   if (state !== null) {
     openerRef.current = state.opener;
   }
+  const deletedRef = useRef(false);
+  useEffect(() => {
+    if (state !== null) {
+      deletedRef.current = false;
+    }
+  }, [state]);
 
   const restoreFocus = (event: Event) => {
     event.preventDefault();
-    const target = openerRef.current;
-    if (target !== null && target.isConnected) {
-      target.focus();
-      return;
-    }
-    document.querySelector<HTMLElement>('[aria-label="New calendar"]')?.focus();
+    window.requestAnimationFrame(() => {
+      const target = openerRef.current;
+      if (!deletedRef.current && target !== null && target.isConnected) {
+        target.focus();
+        return;
+      }
+      document.querySelector<HTMLElement>('[aria-label="New calendar"]')?.focus();
+    });
+  };
+
+  const handleDeleted = (removedEvents: number) => {
+    deletedRef.current = true;
+    onDeleted(removedEvents);
   };
 
   return (
@@ -88,7 +101,7 @@ export function CalendarDialogs({
               key={`delete-${state.calendar.id}`}
               calendar={state.calendar}
               onCancel={onClose}
-              onDeleted={onDeleted}
+              onDeleted={handleDeleted}
             />
           ) : (
             <LastCalendarDialogContent key="last-calendar" onClose={onClose} />
