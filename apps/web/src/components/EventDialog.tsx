@@ -1,10 +1,12 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { DateTime } from 'luxon';
 import {
   isValidIsoDate,
   type CalendarSummary,
+  type EventOccurrence,
   type EventRecord,
+  type OccurrenceScope,
   type RecurrenceRule,
 } from '@roka/core';
 import {
@@ -12,6 +14,7 @@ import {
   deleteEvent,
   updateEvent,
   type DeleteEventResult,
+  type EventPatchInput,
   type EventWriteInput,
 } from '../lib/api';
 import { Button } from './ui/Button';
@@ -46,7 +49,7 @@ export type EventDialogInitial =
       endUtc: string;
       timezone: string;
     }
-  | { mode: 'edit'; event: EventRecord };
+  | { mode: 'edit'; event: EventRecord; occurrence?: EventOccurrence | null };
 
 interface EventDialogProps {
   initial: EventDialogInitial | null;
@@ -133,9 +136,11 @@ function initialValues(
   }
 
   const event = initial.event;
+  const occurrence = initial.occurrence;
   if (event.kind === 'timed') {
-    const start = DateTime.fromISO(event.startUtc, { zone: 'utc' }).setZone(event.timezone);
-    const end = DateTime.fromISO(event.endUtc, { zone: 'utc' }).setZone(event.timezone);
+    const timing = occurrence?.kind === 'timed' ? occurrence : event;
+    const start = DateTime.fromISO(timing.startUtc, { zone: 'utc' }).setZone(event.timezone);
+    const end = DateTime.fromISO(timing.endUtc, { zone: 'utc' }).setZone(event.timezone);
     return {
       title: event.title,
       calendarId: event.calendarId,
@@ -149,14 +154,15 @@ function initialValues(
     };
   }
 
+  const timing = occurrence?.kind === 'all_day' ? occurrence : event;
   const inclusiveEnd =
-    DateTime.fromISO(event.endDate, { zone: 'utc' }).minus({ days: 1 }).toISODate() ??
-    event.startDate;
+    DateTime.fromISO(timing.endDate, { zone: 'utc' }).minus({ days: 1 }).toISODate() ??
+    timing.startDate;
   return {
     title: event.title,
     calendarId: event.calendarId,
     allDay: true,
-    start: event.startDate,
+    start: timing.startDate,
     end: inclusiveEnd,
     location: event.location,
     description: event.description,
@@ -298,6 +304,193 @@ function buildInput(
   };
 }
 
+function recurrenceValuesChanged(values: FormValues, baseline: FormValues): boolean {
+  return (
+    values.repeat !== baseline.repeat ||
+    values.repeatInterval !== baseline.repeatInterval ||
+    values.weekdays.join(',') !== baseline.weekdays.join(',') ||
+    values.endChoice !== baseline.endChoice ||
+    (values.endChoice === 'until' && values.endDate !== baseline.endDate) ||
+    (values.endChoice === 'after' && values.endCount !== baseline.endCount)
+  );
+}
+
+function dayDifference(fromDate: string, toDate: string): number {
+  const from = DateTime.fromISO(fromDate, { zone: 'utc' });
+  const to = DateTime.fromISO(toDate, { zone: 'utc' });
+  return Math.round(to.diff(from, 'days').days);
+}
+
+type TimingPatch =
+  | { kind: 'timed'; startUtc: string; endUtc: string }
+  | { kind: 'all_day'; startDate: string; endDate: string };
+
+/** Shifts the series master by the same change made to the chosen occurrence. */
+function allEventsTimingPatch(
+  master: EventRecord,
+  values: FormValues,
+  baseline: FormValues,
+): TimingPatch | null {
+  const zone = master.kind === 'timed' ? master.timezone : values.timezone;
+  if (values.allDay === baseline.allDay) {
+    if (!values.allDay) {
+      if (master.kind !== 'timed') {
+        return null;
+      }
+      const beforeStart = DateTime.fromFormat(baseline.start, DATETIME_FORMAT, { zone });
+      const beforeEnd = DateTime.fromFormat(baseline.end, DATETIME_FORMAT, { zone });
+      const currentStart = DateTime.fromFormat(values.start, DATETIME_FORMAT, { zone });
+      const currentEnd = DateTime.fromFormat(values.end, DATETIME_FORMAT, { zone });
+      if (
+        !beforeStart.isValid ||
+        !beforeEnd.isValid ||
+        !currentStart.isValid ||
+        !currentEnd.isValid
+      ) {
+        return null;
+      }
+      const startDelta = currentStart.toMillis() - beforeStart.toMillis();
+      const endDelta = currentEnd.toMillis() - beforeEnd.toMillis();
+      const newStart = DateTime.fromMillis(
+        DateTime.fromISO(master.startUtc, { zone: 'utc' }).toMillis() + startDelta,
+        { zone: 'utc' },
+      ).toISO();
+      const newEnd = DateTime.fromMillis(
+        DateTime.fromISO(master.endUtc, { zone: 'utc' }).toMillis() + endDelta,
+        { zone: 'utc' },
+      ).toISO();
+      if (newStart === null || newEnd === null) {
+        return null;
+      }
+      return { kind: 'timed', startUtc: newStart, endUtc: newEnd };
+    }
+    if (master.kind !== 'all_day') {
+      return null;
+    }
+    const newStart = DateTime.fromISO(master.startDate, { zone: 'utc' })
+      .plus({ days: dayDifference(baseline.start, values.start) })
+      .toISODate();
+    const newEnd = DateTime.fromISO(master.endDate, { zone: 'utc' })
+      .plus({ days: dayDifference(baseline.end, values.end) })
+      .toISODate();
+    if (newStart === null || newEnd === null) {
+      return null;
+    }
+    return { kind: 'all_day', startDate: newStart, endDate: newEnd };
+  }
+
+  if (values.allDay) {
+    const baselineStart = DateTime.fromFormat(baseline.start, DATETIME_FORMAT, { zone });
+    const baselineDate = baselineStart.isValid ? baselineStart.toISODate() : null;
+    const masterDate =
+      master.kind === 'timed'
+        ? DateTime.fromISO(master.startUtc, { zone: 'utc' }).setZone(zone).toISODate()
+        : master.startDate;
+    if (baselineDate === null || masterDate === null) {
+      return null;
+    }
+    const newStart = DateTime.fromISO(masterDate, { zone: 'utc' })
+      .plus({ days: dayDifference(baselineDate, values.start) })
+      .toISODate();
+    const endExclusive = DateTime.fromISO(values.end, { zone: 'utc' })
+      .plus({ days: 1 })
+      .toISODate();
+    if (newStart === null || endExclusive === null) {
+      return null;
+    }
+    const spanDays = dayDifference(values.start, endExclusive);
+    const newEnd = DateTime.fromISO(newStart, { zone: 'utc' }).plus({ days: spanDays }).toISODate();
+    if (newEnd === null) {
+      return null;
+    }
+    return { kind: 'all_day', startDate: newStart, endDate: newEnd };
+  }
+
+  const masterDate =
+    master.kind === 'all_day'
+      ? master.startDate
+      : DateTime.fromISO(master.startUtc, { zone: 'utc' }).setZone(zone).toISODate();
+  if (masterDate === null) {
+    return null;
+  }
+  const newDate = DateTime.fromISO(masterDate, { zone: 'utc' })
+    .plus({ days: dayDifference(baseline.start, values.start.slice(0, 10)) })
+    .toISODate();
+  const currentStart = DateTime.fromFormat(values.start, DATETIME_FORMAT, { zone });
+  const currentEnd = DateTime.fromFormat(values.end, DATETIME_FORMAT, { zone });
+  if (newDate === null || !currentStart.isValid || !currentEnd.isValid) {
+    return null;
+  }
+  const newStart = DateTime.fromISO(`${newDate}T${values.start.slice(11)}`, { zone });
+  if (!newStart.isValid) {
+    return null;
+  }
+  const newEnd = newStart.plus({ milliseconds: currentEnd.toMillis() - currentStart.toMillis() });
+  const startUtc = newStart.toUTC().toISO();
+  const endUtc = newEnd.toUTC().toISO();
+  if (startUtc === null || endUtc === null) {
+    return null;
+  }
+  return { kind: 'timed', startUtc, endUtc };
+}
+
+function allEventsPatch(
+  master: EventRecord,
+  values: FormValues,
+  baseline: FormValues,
+  built: EventWriteInput,
+): EventPatchInput {
+  const patch: EventPatchInput = {
+    calendarId: built.calendarId,
+    title: built.title,
+    description: built.description,
+    location: built.location,
+  };
+  if (recurrenceValuesChanged(values, baseline)) {
+    patch.recurrence = built.recurrence;
+  }
+  const timingChanged =
+    values.allDay !== baseline.allDay ||
+    values.start !== baseline.start ||
+    values.end !== baseline.end;
+  if (!timingChanged) {
+    return patch;
+  }
+  const timing = allEventsTimingPatch(master, values, baseline);
+  return timing === null ? patch : { ...patch, ...timing };
+}
+
+function followingPatch(
+  values: FormValues,
+  baseline: FormValues,
+  built: EventWriteInput,
+): EventPatchInput {
+  const timing: TimingPatch =
+    built.kind === 'timed'
+      ? { kind: 'timed', startUtc: built.startUtc, endUtc: built.endUtc }
+      : { kind: 'all_day', startDate: built.startDate, endDate: built.endDate };
+  const patch = {
+    calendarId: built.calendarId,
+    title: built.title,
+    description: built.description,
+    location: built.location,
+    ...timing,
+  } as EventPatchInput;
+  if (recurrenceValuesChanged(values, baseline)) {
+    patch.recurrence = built.recurrence;
+  }
+  return patch;
+}
+
+function detachedCountNote(count: number): string | null {
+  if (count <= 0) {
+    return null;
+  }
+  return count === 1
+    ? '1 detached event is not affected.'
+    : `${count} detached events are not affected.`;
+}
+
 export function EventDialog({
   initial,
   opener,
@@ -376,7 +569,21 @@ function EventDialogForm({
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [scopePrompt, setScopePrompt] = useState<'save' | 'delete' | null>(null);
+  const baselineRef = useRef<FormValues | null>(null);
+  if (baselineRef.current === null) {
+    baselineRef.current = { ...values };
+  }
+  const baseline = baselineRef.current;
   const isEdit = initial.mode === 'edit';
+  const isSeriesEdit = isEdit && initial.mode === 'edit' && initial.event.isSeries;
+  const occurrenceDate = baseline.start.slice(0, 10);
+
+  useEffect(() => {
+    if (scopePrompt !== null) {
+      window.requestAnimationFrame(() => document.getElementById('scope-this')?.focus());
+    }
+  }, [scopePrompt]);
 
   const update = (patch: Partial<FormValues>) => {
     setValues((current) => ({ ...current, ...patch }));
@@ -465,6 +672,10 @@ function EventDialogForm({
       return;
     }
     setFieldErrors({});
+    if (isSeriesEdit) {
+      setScopePrompt('save');
+      return;
+    }
     setPending(true);
     try {
       const saved = isEdit
@@ -482,6 +693,10 @@ function EventDialogForm({
       return;
     }
     setFormError(null);
+    if (isSeriesEdit) {
+      setScopePrompt('delete');
+      return;
+    }
     setPending(true);
     try {
       const result = await deleteEvent(initial.event.id);
@@ -491,6 +706,149 @@ function EventDialogForm({
       setPending(false);
     }
   };
+
+  const saveForScope = async (scope: OccurrenceScope) => {
+    if (pending || !isEdit) {
+      return;
+    }
+    setFormError(null);
+    const built = buildInput(values, calendars);
+    if ('errors' in built) {
+      setScopePrompt(null);
+      setFieldErrors(built.errors);
+      focusFirstError(built.errors);
+      return;
+    }
+    setPending(true);
+    try {
+      const saved =
+        scope === 'this'
+          ? await updateEvent(
+              initial.event.id,
+              { ...built.input, recurrence: null },
+              'this',
+              occurrenceDate,
+            )
+          : scope === 'following'
+            ? await updateEvent(
+                initial.event.id,
+                followingPatch(values, baseline, built.input),
+                'following',
+                occurrenceDate,
+              )
+            : await updateEvent(
+                initial.event.id,
+                allEventsPatch(initial.event, values, baseline, built.input),
+                'all',
+                occurrenceDate,
+              );
+      onSaved(saved, 'edit');
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Roka could not save the event.');
+      setPending(false);
+    }
+  };
+
+  const deleteForScope = async (scope: OccurrenceScope) => {
+    if (pending || !isEdit) {
+      return;
+    }
+    setFormError(null);
+    setPending(true);
+    try {
+      const result = await deleteEvent(initial.event.id, scope, occurrenceDate);
+      onDeleted(initial.event, result);
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Roka could not delete the event.');
+      setPending(false);
+    }
+  };
+
+  const cancelScopePrompt = () => {
+    const returnId = scopePrompt === 'save' ? 'event-save' : 'event-delete';
+    setScopePrompt(null);
+    window.requestAnimationFrame(() => document.getElementById(returnId)?.focus());
+  };
+
+  if (scopePrompt !== null) {
+    const count = initial.mode === 'edit' ? initial.event.detachedEventCount : 0;
+    const note = detachedCountNote(count);
+    return (
+      <>
+        <Dialog.Title className="dialog-content__title">
+          {scopePrompt === 'save' ? 'Apply changes to repeating events' : 'Delete repeating event'}
+        </Dialog.Title>
+        <Dialog.Description className="sr-only">
+          {scopePrompt === 'save'
+            ? 'Choose which occurrences of this series should change.'
+            : 'Choose which occurrences of this series should be deleted.'}
+        </Dialog.Description>
+        <div className="scope-prompt">
+          <p className="scope-prompt__question">
+            {scopePrompt === 'save'
+              ? 'Which events should change?'
+              : 'Which events should be deleted?'}
+          </p>
+          <div className="scope-prompt__options">
+            <Button
+              id="scope-this"
+              variant="secondary"
+              className="scope-prompt__option"
+              disabled={pending}
+              onClick={() => {
+                if (scopePrompt === 'save') {
+                  void saveForScope('this');
+                } else {
+                  void deleteForScope('this');
+                }
+              }}
+            >
+              This event
+            </Button>
+            <Button
+              variant="secondary"
+              className="scope-prompt__option"
+              disabled={pending}
+              onClick={() => {
+                if (scopePrompt === 'save') {
+                  void saveForScope('following');
+                } else {
+                  void deleteForScope('following');
+                }
+              }}
+            >
+              This and following events
+            </Button>
+            <Button
+              variant="secondary"
+              className="scope-prompt__option"
+              disabled={pending}
+              onClick={() => {
+                if (scopePrompt === 'save') {
+                  void saveForScope('all');
+                } else {
+                  void deleteForScope('all');
+                }
+              }}
+            >
+              All events
+            </Button>
+          </div>
+          {note === null ? null : <p className="scope-prompt__note">{note}</p>}
+          {formError === null ? null : (
+            <p className="form__alert" role="alert">
+              {formError}
+            </p>
+          )}
+          <div className="form__footer form__footer--end">
+            <Button variant="secondary" disabled={pending} onClick={cancelScopePrompt}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      </>
+    );
+  }
 
   return (
     <>
@@ -807,6 +1165,7 @@ function EventDialogForm({
 
         <div className="form__footer">
           <Button
+            id="event-delete"
             variant="secondary"
             className="form__delete"
             disabled={!isEdit || pending}
@@ -821,7 +1180,13 @@ function EventDialogForm({
             <Button variant="secondary" disabled={pending} onClick={onCancel}>
               Cancel
             </Button>
-            <Button variant="primary" type="submit" disabled={pending} aria-busy={pending}>
+            <Button
+              id="event-save"
+              variant="primary"
+              type="submit"
+              disabled={pending}
+              aria-busy={pending}
+            >
               Save
             </Button>
           </div>

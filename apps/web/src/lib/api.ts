@@ -4,6 +4,8 @@ import type {
   CalendarSummary,
   EventOccurrence,
   EventRecord,
+  EventSearchResult,
+  OccurrenceScope,
   RecurrenceRule,
   Settings,
   SettingsPatch,
@@ -136,6 +138,11 @@ export async function fetchEvent(id: string): Promise<EventRecord> {
   return readJson<EventRecord>(response);
 }
 
+export async function searchEvents(query: string): Promise<EventSearchResult[]> {
+  const response = await request(`/api/events/search?q=${encodeURIComponent(query)}`);
+  return readJson<EventSearchResult[]>(response);
+}
+
 export async function createEvent(input: EventWriteInput): Promise<EventRecord> {
   const response = await request('/api/events', {
     method: 'POST',
@@ -145,12 +152,40 @@ export async function createEvent(input: EventWriteInput): Promise<EventRecord> 
   return readJson<EventRecord>(response);
 }
 
-export async function updateEvent(id: string, input: EventWriteInput): Promise<EventRecord> {
-  const response = await request(`/api/events/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(input),
-  });
+/** A partial event edit; omitted fields keep their stored values. */
+export type EventPatchInput = {
+  calendarId?: string;
+  title?: string;
+  description?: string;
+  location?: string;
+  recurrence?: RecurrenceRule | null;
+} & (
+  | { kind?: 'timed'; startUtc?: string; endUtc?: string }
+  | { kind?: 'all_day'; startDate?: string; endDate?: string }
+);
+
+function occurrenceQuery(scope?: OccurrenceScope, occurrenceDate?: string): string {
+  if (scope === undefined || scope === 'all') {
+    return '';
+  }
+  const params = new URLSearchParams({ scope, occurrence: occurrenceDate ?? '' });
+  return `?${params.toString()}`;
+}
+
+export async function updateEvent(
+  id: string,
+  input: EventWriteInput | EventPatchInput,
+  scope?: OccurrenceScope,
+  occurrenceDate?: string,
+): Promise<EventRecord> {
+  const response = await request(
+    `/api/events/${encodeURIComponent(id)}${occurrenceQuery(scope, occurrenceDate)}`,
+    {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+  );
   return readJson<EventRecord>(response);
 }
 
@@ -159,10 +194,15 @@ export interface DeleteEventResult {
   expiresAt: string;
 }
 
-export async function deleteEvent(id: string): Promise<DeleteEventResult> {
-  const response = await request(`/api/events/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
+export async function deleteEvent(
+  id: string,
+  scope?: OccurrenceScope,
+  occurrenceDate?: string,
+): Promise<DeleteEventResult> {
+  const response = await request(
+    `/api/events/${encodeURIComponent(id)}${occurrenceQuery(scope, occurrenceDate)}`,
+    { method: 'DELETE' },
+  );
   return readJson<DeleteEventResult>(response);
 }
 

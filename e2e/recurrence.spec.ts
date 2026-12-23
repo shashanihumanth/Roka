@@ -123,6 +123,7 @@ test('edits and deletes all occurrences of a series, then removes the repeat', a
 
   await editDialog.getByLabel('Title', { exact: true }).fill('Team sync updated');
   await editDialog.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'All events', exact: true }).click();
   await expect(editDialog).toBeHidden();
   await expect(
     page.locator('.week-column').getByRole('button', { name: /Team sync updated/ }),
@@ -136,6 +137,7 @@ test('edits and deletes all occurrences of a series, then removes the repeat', a
     .click();
   const deleteDialog = page.getByRole('dialog', { name: 'Edit event' });
   await deleteDialog.getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('button', { name: 'All events', exact: true }).click();
   await expect(deleteDialog).toBeHidden();
   const toast = page.getByRole('status').filter({ hasText: 'Event deleted' });
   await expect(toast).toBeVisible();
@@ -157,6 +159,7 @@ test('edits and deletes all occurrences of a series, then removes the repeat', a
   const clearDialog = page.getByRole('dialog', { name: 'Edit event' });
   await clearDialog.getByLabel('Repeat', { exact: true }).selectOption('never');
   await clearDialog.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'All events', exact: true }).click();
   await expect(clearDialog).toBeHidden();
   await expect(
     page.locator('.week-column').getByRole('button', { name: /Team sync updated/ }),

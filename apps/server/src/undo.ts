@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import type { EventRecord } from '@roka/core';
+import type { UndoSnapshot } from './events.js';
 
 interface UndoEntry {
-  event: EventRecord;
+  snapshot: UndoSnapshot;
   expiresAt: number;
 }
 
 export type TakeUndoResult =
-  { ok: true; event: EventRecord } | { ok: false; reason: 'missing' | 'expired' };
+  { ok: true; snapshot: UndoSnapshot } | { ok: false; reason: 'missing' | 'expired' };
 
 /** In-memory five-second single-use undo snapshots. Nothing survives a restart. */
 export class UndoStore {
@@ -18,11 +18,11 @@ export class UndoStore {
     private readonly now: () => number = Date.now,
   ) {}
 
-  remember(event: EventRecord): { token: string; expiresAt: string } {
+  remember(snapshot: UndoSnapshot): { token: string; expiresAt: string } {
     this.prune();
     const token = randomUUID();
     const expiresAt = this.now() + this.lifetimeMs;
-    this.entries.set(token, { event, expiresAt });
+    this.entries.set(token, { snapshot, expiresAt });
     return { token, expiresAt: new Date(expiresAt).toISOString() };
   }
 
@@ -35,7 +35,7 @@ export class UndoStore {
     if (this.now() > entry.expiresAt) {
       return { ok: false, reason: 'expired' };
     }
-    return { ok: true, event: entry.event };
+    return { ok: true, snapshot: entry.snapshot };
   }
 
   clear(): void {

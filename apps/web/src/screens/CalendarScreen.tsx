@@ -2,7 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
-import type { CalendarSummary, EventOccurrence, EventRecord, Settings } from '@roka/core';
+import type {
+  CalendarSummary,
+  EventOccurrence,
+  EventRecord,
+  EventSearchResult,
+  Settings,
+} from '@roka/core';
 import { TopBar } from '../components/TopBar';
 import { Sidebar } from '../components/Sidebar';
 import { Toolbar, type RoutedView } from '../components/Toolbar';
@@ -10,6 +16,7 @@ import { WeekView } from '../components/WeekView';
 import { MonthView } from '../components/MonthView';
 import { AgendaView } from '../components/AgendaView';
 import { EventDialog, type EventDialogInitial } from '../components/EventDialog';
+import { SearchOverlay } from '../components/SearchOverlay';
 import { UndoToast } from '../components/UndoToast';
 import { Button } from '../components/ui/Button';
 import {
@@ -154,6 +161,7 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
           : formatDateRange(selectedDate, selectedDate.plus({ days: 29 }));
 
   const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [search, setSearch] = useState<{ opener: HTMLElement } | null>(null);
   const [undoToast, setUndoToast] = useState<{ token: string } | null>(null);
   const [announcement, setAnnouncement] = useState('');
 
@@ -296,10 +304,26 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
     });
   };
 
-  const openEvent = (occurrence: EventOccurrence, opener: HTMLElement) => {
+  const openEvent = (occurrence: EventOccurrence, opener: HTMLElement | null) => {
     void fetchEvent(occurrence.eventId)
       .then((event) => {
-        setDialog({ initial: { mode: 'edit', event }, opener });
+        setDialog({ initial: { mode: 'edit', event, occurrence }, opener });
+      })
+      .catch((error: unknown) => {
+        setAnnouncement(error instanceof Error ? error.message : 'Roka could not open the event.');
+      });
+  };
+
+  const openSearchResult = (result: EventSearchResult) => {
+    const opener = search?.opener ?? null;
+    setSearch(null);
+    if (result.occurrence !== null) {
+      openEvent(result.occurrence, opener);
+      return;
+    }
+    void fetchEvent(result.eventId)
+      .then((event) => {
+        setDialog({ initial: { mode: 'edit', event, occurrence: null }, opener });
       })
       .catch((error: unknown) => {
         setAnnouncement(error instanceof Error ? error.message : 'Roka could not open the event.');
@@ -344,7 +368,7 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
       <a className="skip-link" href="#calendar-main">
         Skip to calendar
       </a>
-      <TopBar onNewEvent={openNewEvent} />
+      <TopBar onNewEvent={openNewEvent} onSearch={(opener) => setSearch({ opener })} />
       <div className="layout">
         <Sidebar
           calendars={calendars}
@@ -423,6 +447,15 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
         onClose={() => setDialog(null)}
         onSaved={handleSaved}
         onDeleted={handleDeleted}
+      />
+      <SearchOverlay
+        open={search !== null}
+        opener={search?.opener ?? null}
+        calendars={calendars}
+        timeZone={timeZone}
+        timeFormat={settings.timeFormat}
+        onClose={() => setSearch(null)}
+        onSelect={openSearchResult}
       />
       {undoToast === null ? null : (
         <UndoToast token={undoToast.token} onUndo={handleUndo} onDismiss={dismissToast} />
