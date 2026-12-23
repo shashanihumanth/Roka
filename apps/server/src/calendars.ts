@@ -6,12 +6,15 @@ interface CalendarRow {
   name: string;
   color: string;
   visible: number;
+  event_count: number;
 }
 
 const SELECT_CALENDARS = `
-SELECT id, name, color, visible
-FROM calendars
-ORDER BY created_at, id`;
+SELECT c.id, c.name, c.color, c.visible, COUNT(e.id) AS event_count
+FROM calendars c
+LEFT JOIN events e ON e.calendar_id = c.id
+GROUP BY c.id
+ORDER BY c.created_at, c.id`;
 
 export function listCalendars(db: Db): CalendarSummary[] {
   return db
@@ -22,6 +25,13 @@ export function listCalendars(db: Db): CalendarSummary[] {
       name: row.name,
       color: row.color as CalendarColorToken,
       visible: row.visible === 1,
-      eventCount: 0,
+      eventCount: row.event_count,
     }));
+}
+
+export function calendarExists(db: Db, id: string): boolean {
+  const row = db
+    .prepare<[string], { present: number }>('SELECT 1 AS present FROM calendars WHERE id = ?')
+    .get(id);
+  return row !== undefined;
 }

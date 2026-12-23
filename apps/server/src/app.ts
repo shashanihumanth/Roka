@@ -2,11 +2,35 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
-import { validateSettingsPatch, type HealthResponse } from '@roka/core';
+import {
+  validateDateRange,
+  validateEventCreate,
+  validateEventUpdate,
+  validateSettingsPatch,
+  type HealthResponse,
+} from '@roka/core';
 import type { BackupScheduler } from './backup.js';
-import { listCalendars } from './calendars.js';
+import { calendarExists, listCalendars } from './calendars.js';
 import { getSchemaVersion, type Db } from './db.js';
+import {
+  createEvent,
+  deleteEvent,
+  getEvent,
+  listOccurrences,
+  restoreEvent,
+  updateEvent,
+} from './events.js';
 import { getSettings, updateSettings } from './settings.js';
+import { UndoStore } from './undo.js';
+
+interface ErrorBody {
+  error: string;
+  code: string;
+}
+
+function errorBody(code: string, message: string): ErrorBody {
+  return { error: message, code };
+}
 
 export interface BuildAppOptions {
   webDir?: string;
@@ -17,9 +41,13 @@ export interface BuildAppOptions {
 export function buildApp(db: Db, options: BuildAppOptions = {}): FastifyInstance {
   const app = Fastify({ logger: false, forceCloseConnections: true });
   const serverTimeZone = resolveServerTimeZone(options.serverTimeZone);
+  const undoStore = new UndoStore();
+
+  const displayTimeZone = (): string => getSettings(db).displayTimezone ?? serverTimeZone;
 
   app.addHook('onClose', () => {
     options.backups?.stop();
+    undoStore.clear();
     db.close();
   });
 
@@ -36,12 +64,98 @@ export function buildApp(db: Db, options: BuildAppOptions = {}): FastifyInstance
   app.patch('/api/settings', (request, reply) => {
     const result = validateSettingsPatch(request.body);
     if (!result.ok) {
-      return reply.code(400).send({ error: result.error });
+      return reply.code(400).send(errorBody('invalid_settings', result.error));
     }
     return updateSettings(db, result.value);
   });
 
   app.get('/api/calendars', () => listCalendars(db));
+
+  app.get('/api/events', (request, reply) => {
+    const query = request.query as Record<string, unknown>;
+    const range = validateDateRange(query['from'], query['to']);
+    if (!range.ok) {
+      return reply.code(400).send(errorBody('invalid_date_range', range.error));
+    }
+    return listOccurrences(db, range.value.from, range.value.to, displayTimeZone());
+  });
+
+  app.get<{ Params: { id: string } }>('/api/events/:id', (request, reply) => {
+    const event = getEvent(db, request.params.id);
+    if (event === undefined) {
+      return reply.code(404).send(errorBody('event_not_found', 'That event does not exist.'));
+    }
+    return event;
+  });
+
+  app.post('/api/events', (request, reply) => {
+    const result = validateEventCreate(request.body, displayTimeZone());
+    if (!result.ok) {
+      return reply.code(400).send(errorBody('invalid_event', result.error));
+    }
+    if (!calendarExists(db, result.value.calendarId)) {
+      return reply
+        .code(400)
+        .send(errorBody('invalid_calendar', 'calendarId must name an existing calendar.'));
+    }
+    return reply.code(201).send(createEvent(db, result.value));
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/events/:id', (request, reply) => {
+    const existing = getEvent(db, request.params.id);
+    if (existing === undefined) {
+      return reply.code(404).send(errorBody('event_not_found', 'That event does not exist.'));
+    }
+    const result = validateEventUpdate(request.body, existing, displayTimeZone());
+    if (!result.ok) {
+      return reply.code(400).send(errorBody('invalid_event', result.error));
+    }
+    if (!calendarExists(db, result.value.calendarId)) {
+      return reply
+        .code(400)
+        .send(errorBody('invalid_calendar', 'calendarId must name an existing calendar.'));
+    }
+    const updated = updateEvent(db, existing.id, result.value);
+    if (updated === undefined) {
+      return reply.code(404).send(errorBody('event_not_found', 'That event does not exist.'));
+    }
+    return updated;
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/events/:id', (request, reply) => {
+    const deleted = deleteEvent(db, request.params.id);
+    if (deleted === undefined) {
+      return reply.code(404).send(errorBody('event_not_found', 'That event does not exist.'));
+    }
+    const { token, expiresAt } = undoStore.remember(deleted);
+    return { undoToken: token, expiresAt };
+  });
+
+  app.post<{ Params: { token: string } }>('/api/undo/:token', (request, reply) => {
+    const result = undoStore.take(request.params.token);
+    if (!result.ok) {
+      if (result.reason === 'expired') {
+        return reply
+          .code(410)
+          .send(errorBody('undo_expired', 'The five-second undo window has passed.'));
+      }
+      return reply.code(404).send(errorBody('undo_not_found', 'That undo is no longer available.'));
+    }
+    if (!calendarExists(db, result.event.calendarId)) {
+      return reply
+        .code(409)
+        .send(errorBody('calendar_missing', 'The event’s calendar no longer exists.'));
+    }
+    try {
+      return restoreEvent(db, result.event);
+    } catch {
+      return reply
+        .code(409)
+        .send(
+          errorBody('undo_conflict', 'The event could not be restored because its id is in use.'),
+        );
+    }
+  });
 
   registerWebApp(app, options.webDir);
 

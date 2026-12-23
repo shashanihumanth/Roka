@@ -32,6 +32,20 @@
   --color-calendar-amber: #d97706;
   --color-calendar-violet: #7c3aed;
 
+  /* Event block palette: soft fill, strong ink, calendar-coloured edge */
+  --color-event-blue-fill: #e8f0fe;
+  --color-event-blue-ink: #1d4ed8;
+  --color-event-blue-edge: #2563eb;
+  --color-event-green-fill: #e7f6ec;
+  --color-event-green-ink: #166534;
+  --color-event-green-edge: #16a34a;
+  --color-event-amber-fill: #fef3c7;
+  --color-event-amber-ink: #92400e;
+  --color-event-amber-edge: #d97706;
+  --color-event-violet-fill: #f3e8ff;
+  --color-event-violet-ink: #6d28d9;
+  --color-event-violet-edge: #7c3aed;
+
   /* Typography */
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --font-size-2xs: 10px;
@@ -75,6 +89,9 @@
   /* Elevation */
   --shadow-raised: 0 1px 2px rgba(17, 24, 39, 0.08);
   --shadow-empty: 0 1px 2px rgba(17, 24, 39, 0.04);
+  --shadow-dialog: 0 12px 32px rgba(17, 24, 39, 0.18);
+  --shadow-toast: 0 4px 12px rgba(17, 24, 39, 0.14);
+  --color-overlay: rgba(17, 24, 39, 0.3);
 
   /* Motion */
   --duration-fast: 120ms;

@@ -1,3 +1,7 @@
+import { isValidTimeZone } from './timezone.js';
+export * from './events.js';
+export { isValidTimeZone } from './timezone.js';
+
 /**
  * Response body of `GET /api/health`.
  *
@@ -57,20 +61,6 @@ export const DEFAULT_SETTINGS: Settings = {
   timeFormat: '24h',
   defaultView: 'week',
 };
-
-/** Returns whether a value is an IANA time zone identifier this runtime understands. */
-export function isValidTimeZone(value: string): boolean {
-  if (value.length === 0 || value !== value.trim()) {
-    return false;
-  }
-
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: value });
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 export type SettingsPatchResult = { ok: true; value: SettingsPatch } | { ok: false; error: string };
 
