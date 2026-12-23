@@ -20,7 +20,7 @@ async function start(displayTimezone = 'UTC'): Promise<TestServer> {
   servers.push(server);
   const response = await fetch(`${server.baseUrl}/api/settings`, {
     method: 'PATCH',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: server.baseUrl },
     body: JSON.stringify({ displayTimezone }),
   });
   expect(response.status).toBe(200);
@@ -30,7 +30,7 @@ async function start(displayTimezone = 'UTC'): Promise<TestServer> {
 function postEvent(server: TestServer, body: unknown): Promise<Response> {
   return fetch(`${server.baseUrl}/api/events`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: server.baseUrl },
     body: JSON.stringify(body),
   });
 }
@@ -38,7 +38,7 @@ function postEvent(server: TestServer, body: unknown): Promise<Response> {
 function patchEvent(server: TestServer, id: string, body: unknown): Promise<Response> {
   return fetch(`${server.baseUrl}/api/events/${id}`, {
     method: 'PATCH',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: server.baseUrl },
     body: JSON.stringify(body),
   });
 }
@@ -69,13 +69,19 @@ async function deleteEvent(
   server: TestServer,
   id: string,
 ): Promise<{ undoToken: string; expiresAt: string }> {
-  const response = await fetch(`${server.baseUrl}/api/events/${id}`, { method: 'DELETE' });
+  const response = await fetch(`${server.baseUrl}/api/events/${id}`, {
+    method: 'DELETE',
+    headers: { origin: server.baseUrl },
+  });
   expect(response.status).toBe(200);
   return (await response.json()) as { undoToken: string; expiresAt: string };
 }
 
 function undo(server: TestServer, token: string): Promise<Response> {
-  return fetch(`${server.baseUrl}/api/undo/${encodeURIComponent(token)}`, { method: 'POST' });
+  return fetch(`${server.baseUrl}/api/undo/${encodeURIComponent(token)}`, {
+    method: 'POST',
+    headers: { origin: server.baseUrl },
+  });
 }
 
 function timedOnly(occurrences: EventOccurrence[]): TimedEventOccurrence[] {
