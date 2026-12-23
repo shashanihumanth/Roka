@@ -7,13 +7,16 @@ import type {
   EventOccurrence,
   EventRecord,
   EventSearchResult,
+  OccurrenceScope,
   Settings,
+  TimedEventOccurrence,
 } from '@roka/core';
 import { TopBar } from '../components/TopBar';
 import { Sidebar } from '../components/Sidebar';
 import { Toolbar, type RoutedView } from '../components/Toolbar';
 import { WeekView } from '../components/WeekView';
 import { EventDialog, type EventDialogInitial } from '../components/EventDialog';
+import { OccurrenceScopeDialog } from '../components/OccurrenceScopeDialog';
 import { SearchOverlay } from '../components/SearchOverlay';
 import { UndoToast } from '../components/UndoToast';
 import { Button } from '../components/ui/Button';
@@ -23,6 +26,7 @@ import {
   fetchEvents,
   loadSettings,
   undoDelete,
+  updateEvent,
   type DeleteEventResult,
 } from '../lib/api';
 import {
@@ -85,6 +89,15 @@ interface DialogState {
   opener: HTMLElement | null;
 }
 
+interface DragScopeState {
+  occurrence: TimedEventOccurrence;
+  master: EventRecord;
+  startUtc: string;
+  endUtc: string;
+  opener: HTMLElement;
+  action: 'move' | 'resize';
+}
+
 function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
   const { date } = useParams<{ date: string }>();
   const location = useLocation();
@@ -113,6 +126,9 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
   const [search, setSearch] = useState<{ opener: HTMLElement } | null>(null);
   const [undoToast, setUndoToast] = useState<{ token: string } | null>(null);
   const [announcement, setAnnouncement] = useState('');
+  const [dragScope, setDragScope] = useState<DragScopeState | null>(null);
+  const [dragScopePending, setDragScopePending] = useState(false);
+  const [dragScopeError, setDragScopeError] = useState<string | null>(null);
 
   const eventsQuery = useQuery({
     queryKey: ['events', rangeFrom, rangeTo, timeZone],
@@ -208,6 +224,135 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
       },
       opener,
     });
+  };
+
+  const openCreateRange = (
+    day: DateTime,
+    startMinutes: number,
+    endMinutes: number,
+    opener: HTMLElement,
+  ) => {
+    const calendar = calendars.find((entry) => entry.visible) ?? calendars[0];
+    if (calendar === undefined) {
+      return;
+    }
+    const startUtc = day.startOf('day').plus({ minutes: startMinutes }).toUTC().toISO();
+    const endUtc = day.startOf('day').plus({ minutes: endMinutes }).toUTC().toISO();
+    if (startUtc === null || endUtc === null) {
+      return;
+    }
+    setDialog({
+      initial: {
+        mode: 'create',
+        calendarId: calendar.id,
+        startUtc,
+        endUtc,
+        timezone: timeZone,
+      },
+      opener,
+    });
+  };
+
+  const changeOccurrence = (
+    occurrence: TimedEventOccurrence,
+    startUtc: string,
+    endUtc: string,
+    opener: HTMLElement,
+    action: 'move' | 'resize',
+  ) => {
+    if (occurrence.isSeries) {
+      void fetchEvent(occurrence.eventId)
+        .then((master) => {
+          setDragScopeError(null);
+          setDragScopePending(false);
+          setDragScope({ occurrence, master, startUtc, endUtc, opener, action });
+        })
+        .catch((error: unknown) => {
+          setAnnouncement(
+            error instanceof Error ? error.message : 'Roka could not move this event.',
+          );
+        });
+      return;
+    }
+    void updateEvent(occurrence.eventId, { kind: 'timed', startUtc, endUtc })
+      .then(() => {
+        invalidateEvents();
+        setAnnouncement(action === 'move' ? 'Event moved.' : 'Event resized.');
+      })
+      .catch((error: unknown) => {
+        setAnnouncement(error instanceof Error ? error.message : 'Roka could not move this event.');
+        invalidateEvents();
+      });
+  };
+
+  const applyDragScope = async (scope: OccurrenceScope) => {
+    if (dragScope === null || dragScopePending) {
+      return;
+    }
+    setDragScopeError(null);
+    setDragScopePending(true);
+    try {
+      const { occurrence, master, startUtc, endUtc, action } = dragScope;
+      if (scope === 'this') {
+        await updateEvent(
+          occurrence.eventId,
+          { kind: 'timed', startUtc, endUtc },
+          'this',
+          occurrence.occurrenceDate,
+        );
+      } else if (scope === 'following') {
+        await updateEvent(
+          occurrence.eventId,
+          { kind: 'timed', startUtc, endUtc },
+          'following',
+          occurrence.occurrenceDate,
+        );
+      } else {
+        if (master.kind !== 'timed') {
+          throw new Error('Only timed events can be moved on the grid.');
+        }
+        const startDelta =
+          DateTime.fromISO(startUtc, { zone: 'utc' }).toMillis() -
+          DateTime.fromISO(occurrence.startUtc, { zone: 'utc' }).toMillis();
+        const endDelta =
+          DateTime.fromISO(endUtc, { zone: 'utc' }).toMillis() -
+          DateTime.fromISO(occurrence.endUtc, { zone: 'utc' }).toMillis();
+        const masterStart = DateTime.fromISO(master.startUtc, { zone: 'utc' })
+          .plus({ milliseconds: startDelta })
+          .toUTC()
+          .toISO();
+        const masterEnd = DateTime.fromISO(master.endUtc, { zone: 'utc' })
+          .plus({ milliseconds: endDelta })
+          .toUTC()
+          .toISO();
+        if (masterStart === null || masterEnd === null) {
+          throw new Error('Roka could not work out the new series times.');
+        }
+        await updateEvent(
+          occurrence.eventId,
+          { kind: 'timed', startUtc: masterStart, endUtc: masterEnd },
+          'all',
+          occurrence.occurrenceDate,
+        );
+      }
+      setDragScope(null);
+      setDragScopePending(false);
+      invalidateEvents();
+      setAnnouncement(action === 'move' ? 'Event moved.' : 'Event resized.');
+    } catch (error) {
+      setDragScopePending(false);
+      setDragScopeError(error instanceof Error ? error.message : 'Roka could not save the event.');
+    }
+  };
+
+  const cancelDragScope = () => {
+    if (dragScope === null || dragScopePending) {
+      return;
+    }
+    const action = dragScope.action;
+    setDragScope(null);
+    setDragScopeError(null);
+    setAnnouncement(action === 'move' ? 'Move cancelled.' : 'Resize cancelled.');
   };
 
   const openEvent = (occurrence: EventOccurrence, opener: HTMLElement | null) => {
@@ -309,6 +454,8 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
               void eventsQuery.refetch();
             }}
             onCreateAt={openCreateAt}
+            onCreateRange={openCreateRange}
+            onChangeOccurrence={changeOccurrence}
             onOpenEvent={openEvent}
           />
         </main>
@@ -321,6 +468,17 @@ function CalendarShell({ settings, calendars, now }: CalendarShellProps) {
         onClose={() => setDialog(null)}
         onSaved={handleSaved}
         onDeleted={handleDeleted}
+      />
+      <OccurrenceScopeDialog
+        open={dragScope !== null}
+        opener={dragScope?.opener ?? null}
+        detachedCount={dragScope?.master.detachedEventCount ?? 0}
+        pending={dragScopePending}
+        error={dragScopeError}
+        onSelect={(scope) => {
+          void applyDragScope(scope);
+        }}
+        onCancel={cancelDragScope}
       />
       <SearchOverlay
         open={search !== null}
