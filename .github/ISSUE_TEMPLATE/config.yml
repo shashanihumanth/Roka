@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/shashanihumanth/Roka/security/advisories/new
+    about: Report a security problem privately. Do not open a public issue.
+  - name: Code of conduct
+    url: https://github.com/shashanihumanth/Roka/blob/main/CODE_OF_CONDUCT.md
+    about: How to report unacceptable behavior privately.

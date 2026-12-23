@@ -1,0 +1,40 @@
+name: Feature request
+description: Suggest a change or a new capability for Roka.
+title: 'Feature: '
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Roka is local-only, single-user, and makes no external runtime requests.
+        Changes to that boundary need an ADR, so please explain the problem
+        before proposing a solution.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the task or difficulty you have today.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: What should Roka do differently?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other ways to solve the problem, or why they do not fit.
+    validations:
+      required: false
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Links, sketches, or examples that help explain the request.
+    validations:
+      required: false
